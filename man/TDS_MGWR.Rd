@@ -20,7 +20,7 @@ TDS_MGWR(formula, data, coords, Model = 'tds_mgwr',
 \itemize{
   \item \code{'tds_mgwr'} (default): Top-Down Scale MGWR (Stage 1 only).
   \item \code{'atds_mgwr'}: Adaptive Top-Down Scale MGWR (Stage 1 + Stage 2 boosting).
-  \item \code{'atds_gwr'}: Univariate Adaptive Top-Down Scale GWR.
+  \item \code{'tdsb_gwr'}: Top-Down Scale boosting of a GWR with a single coefficient (\code{'atds_gwr'}, the former name, is still accepted).
 }}
 
 \item{kernels}{A character string or vector specifying the kernel type (e.g., \code{'triangle'}, \code{'bisq'}, \code{'gauss'}). Default is \code{'triangle'}.}
@@ -33,6 +33,7 @@ TDS_MGWR(formula, data, coords, Model = 'tds_mgwr',
 \describe{
   \item{\code{nns}}{Integer. Number of bandwidth steps in the decreasing sequence (default 20, should be less than n/8 and maxit/2).}
   \item{\code{get_AIC}}{Logical. If \code{TRUE}, computes AICc (slower). Default \code{FALSE} (except for \code{'atds_mgwr'}).}
+  \item{\code{boost_order}}{Numeric (experimental). For the univariate top-down boosting \code{tdsb_gwr()}, used by the second stage of \code{'atds_mgwr'}: target order \code{p} of the smoother, from which the learning rate is deduced, \code{eta = 1 - rho^p}, \code{rho} being the mean ratio of two successive bandwidths of the grid (to the power 1/2 for an adaptive kernel). \code{NULL} or \code{Inf} (default): \code{eta = 1}, the original algorithm. A vector of orders runs one descent per order and keeps the smallest AICc. In simulations a finite order improved the univariate smoother but not the second stage of \code{'atds_mgwr'}.}
   \item{\code{init_model}}{Character. Initial model type to start backfitting: \code{'OLS'} (default), \code{'GWR'}, \code{'GTWR'}, or \code{'known'}.}
   \item{\code{ncore}}{Integer. Number of cores for parallelization. Default 1.}
   \item{\code{tol}}{Numeric. Convergence tolerance. Default 0.001.}

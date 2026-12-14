@@ -12,7 +12,7 @@
 #' @slot X matrix. All explanatory variables.
 #' @slot W Matrix. The spatial weight matrix for spatial dependence (row-standardized).
 #' @slot isgcv logical. Indicates if Leave-One-Out Cross-Validation (LOOCV) has been computed.
-#' @slot edf numeric. The estimated effective degrees of freedom.
+#' @slot edf numeric. The estimated effective degrees of freedom (the sample size minus \code{tS}).
 #' @slot edf_k numeric. The estimated effective degrees of freedom of univariate models.
 #' @slot formula formula. The model formula.
 #' @slot data data.frame. The dataframe used for computation.
@@ -31,17 +31,20 @@
 #' @slot pred numeric. The vector of predicted values (out-of-sample).
 #' @slot sev matrix. Local standard errors of varying coefficients: the variance of each local weighted fit, given the local residual variance (conditional on the fixed coefficients in a mixed model), or, for \code{TDS_MGWR()} with \code{get_AIC = TRUE}, the backfitting variance of Yu et al. (2020).
 #' @slot se numeric. Standard errors of constant coefficients.
-#' @slot tS numeric. The trace of the Hat matrix (effective number of parameters).
-#' @slot Shat matrix. The Hat matrix (or approximation).
+#' @slot tS numeric. The trace of the Hat matrix (effective number of parameters). With a subset of target points,
+#' the trace of the smoother actually fitted: local fits at the target points and interpolation of the coefficients elsewhere.
+#' @slot Shat matrix. The Hat matrix (or approximation). With a subset of target points, the rows of the other
+#' locations are those of the interpolated coefficients.
 #' @slot R_k list. List of partial Hat matrices by covariate (for MGWR inference).
 #' @slot h_w numeric. The bandwidth value used for computing the spatial weight matrix W. Default is 0.
 #' @slot kernel_w character. The kernel type used for computing W. Default is NULL.
 #' @slot RMSE numeric. Root Mean Square Error (on training data).
 #' @slot RMSEtp numeric. Root Mean Square Error computed on target points.
-#' @slot CV numeric. Leave-One-Out Cross-Validation score.
+#' @slot CV numeric. Leave-One-Out Cross-Validation score (RMSE of the leave-one-out residuals; over the target
+#' points when a subset of target points is used).
 #' @slot AIC numeric. Akaike Information Criterion.
 #' @slot AICc numeric. Corrected Akaike Information Criterion.
-#' @slot AICctp numeric. Corrected AIC for target points.
+#' @slot AICctp numeric. Corrected AIC restricted to the target points (their residuals and their part of the trace).
 #' @slot BIC numeric. Bayesian Information Criterion.
 #' @slot R2 numeric. R-squared.
 #' @slot R2_adj numeric. Adjusted R-squared.
@@ -445,7 +448,7 @@ setMethod("summary", "mgwrsar", function(object, ...) {
   cat("------------------------------------------------------\n")
   cat("Bandwidth Configuration:\n")
   simple_models <- c('OLS','GWR','MGWR','MGWRSAR_0_0_kv','MGWRSAR_0_kc_kv','MGWRSAR_1_0_kv','MGWRSAR_1_kc_kv','MGWRSAR_1_kc_0')
-  multiscale_models <- c('tds_mgwr', 'atds_mgwr', 'atds_gwr')
+  multiscale_models <- c('tds_mgwr', 'atds_mgwr', 'tdsb_gwr', 'atds_gwr')
 
   if (Model %in% simple_models || Model == "OLS") {
     if (Type == 'GD') {
@@ -532,8 +535,15 @@ setMethod("summary", "mgwrsar", function(object, ...) {
 #' @param method_pred If method_pred = 'TP' (default) prediction is done by recomputing a MGWRSAR model
 #' with new-data as target points, else if method_pred in ('tWtp_model','model','shepard') a matrix
 #' for projecting estimated betas is used (see details).
+#' For the multiscale models (\code{tds_mgwr}, \code{atds_mgwr}, \code{tds_mgtwr},
+#' \code{tdsb_gwr()}, \code{tdsb_mgwr()}) \code{'TP'} is not implemented and the
+#' default is \code{'model'}: each coefficient is extrapolated with the kernel of
+#' the model at its own bandwidth (slot \code{H}; for the top-down boosting
+#' estimators, the smallest bandwidth at which the coefficient was updated),
+#' sharpened by \code{exposant}.
 #' @param k_extra number of neighboors for local parameter extrapolation if shepard kernel is used, default 8.
-#' @param exposant shapenig parameter for tds_mgtwr model, default 6.
+#' @param exposant sharpening power applied to the kernel weights when
+#' \code{method_pred = 'model'} (multiscale models), default 8.
 #' @param ... predict parameters forwarded.
 #' @return A vector of predictions if beta_proj is FALSE or a list with a vector named Y_predicted and a matrix named Beta_proj_out.
 #' @details if method_pred ='tWtp_model',  the weighting matrix for prediction is

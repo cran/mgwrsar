@@ -59,7 +59,12 @@ gwr_beta_glm<-function(Y,XV,ALL_X,TP,indexG,Wd,NN,W=NULL,isgcv=FALSE,SE=FALSE,ke
     registerDoParallel(cores=ncore)
   } else registerDoSEQ()
   if(ncore>1) myblocks<-split(1:length(TP), ceiling(seq_along(TP)/round(length(TP)/ncore))) else myblocks<-list(b1=1:length(TP))
+  # with a subset of target points, the terms x_j'A_z e_j of the neighbours j of
+  # each target point z are kept: MGWRSAR() needs them for the trace of the
+  # smoother at the locations whose coefficients are interpolated
+  keep_cz <- get_ts && ntp<n && !isgcv && !TP_estim_as_extrapol
   res<-foreach(myblock =1:length(myblocks),.combine="comb",.inorder=FALSE)  %dopar% {
+    czm <- if(keep_cz) cbind(myblocks[[myblock]], matrix(0,nrow=length(myblocks[[myblock]]),ncol=NN)) else NULL
 
     for(z in myblocks[[myblock]]){
       index=indexG[z,loo]
@@ -81,6 +86,7 @@ gwr_beta_glm<-function(Y,XV,ALL_X,TP,indexG,Wd,NN,W=NULL,isgcv=FALSE,SE=FALSE,ke
           XwX<-try(solve(crossprod(Xw[, coef_NON_NA], Xw[, coef_NON_NA]),silent = TRUE))
           Zwi =try( XwX %*% t(Xw[, coef_NON_NA]),silent = TRUE)
           tS=tS+ifelse(class(Zwi)[1]=='try-error',0,(Xw[1, coef_NON_NA] %*% Zwi)[, 1])
+          if(keep_cz && class(Zwi)[1]!='try-error') czm[match(z,myblocks[[myblock]]),-1] <- rowSums(Xw[, coef_NON_NA,drop=FALSE]*t(Zwi))
         }
       }
       if(get_s) {
@@ -101,7 +107,7 @@ gwr_beta_glm<-function(Y,XV,ALL_X,TP,indexG,Wd,NN,W=NULL,isgcv=FALSE,SE=FALSE,ke
     }
     rm(index,wd,betav)
     gc()
-    list(betav=Betav[TP[myblocks[[myblock]]],],sev=sev,tS=tS,Shat=Shat)
+    list(betav=Betav[TP[myblocks[[myblock]]],],sev=sev,tS=tS,Shat=Shat,cz=czm)
   }
 
   if(TP_estim_as_extrapol) Betav=matrix(0,nrow=ntp,ncol= ifelse(is.null(W), m, m + 1)) else Betav=matrix(0,nrow=n,ncol= ifelse(is.null(W), m, m + 1))
@@ -123,7 +129,8 @@ gwr_beta_glm<-function(Y,XV,ALL_X,TP,indexG,Wd,NN,W=NULL,isgcv=FALSE,SE=FALSE,ke
     if(SE) SEV[-TP,]=as.matrix(Wtp%*% SEV[TP,])
   }
   colnames(Betav)=namesXV
-  if(get_s | get_ts | SE) list(Betav=Betav,SEV=SEV,edf=n-res$tS,tS=res$tS,Shat=res$Shat) else list(Betav=Betav,SEV=NULL,edf=NULL,tS=NULL,Shat=NULL)
+  CZ <- if(keep_cz && !is.null(res$cz)) res$cz[order(res$cz[,1]),-1,drop=FALSE] else NULL
+  if(get_s | get_ts | SE) list(Betav=Betav,SEV=SEV,edf=n-res$tS,tS=res$tS,Shat=res$Shat,CZ=CZ) else list(Betav=Betav,SEV=NULL,edf=NULL,tS=NULL,Shat=NULL)
   #if(SE & !isgcv & !pred) list(Betav=Betav,SEV=SEV,edf=0,tS=0,Shat=NULL) else list(Betav=Betav,SEV=NULL,edf=0,tS=0,Shat=NULL)
 }
 

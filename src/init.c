@@ -31,6 +31,16 @@ extern SEXP _mgwrsar_mod(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, S
 extern SEXP _mgwrsar_knn_stable_sort(SEXP, SEXP);
 extern SEXP _mgwrsar_compute_DS_DT_cpp(SEXP,SEXP,SEXP,SEXP,SEXP);
 extern SEXP _mgwrsar_local_var_cpp(SEXP, SEXP, SEXP, SEXP);
+extern SEXP _mgwrsar_ridge_step_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP _mgwrsar_sparse_step_update_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP _mgwrsar_ridge_ops_cpp(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP _mgwrsar_sparse_step_dense_cpp(SEXP, SEXP);
+extern SEXP _mgwrsar_ridge_moments_multi_cpp(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP _mgwrsar_ridge_moments_probe_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP _mgwrsar_ridge_step_apply_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP _mgwrsar_ridge_cand_multi_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP _mgwrsar_ridge_moments_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP _mgwrsar_ridge_cand_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 
 // Pointer identity of two R objects (used by the session caches in R/weights_cache.R)
 static SEXP mgwrsar_same_object(SEXP a, SEXP b) {
@@ -59,6 +69,16 @@ static const R_CallMethodDef CallEntries[] = {
   {"_mgwrsar_knn_stable_sort",                  (DL_FUNC) &_mgwrsar_knn_stable_sort,                   2},
   {"_mgwrsar_compute_DS_DT_cpp",                (DL_FUNC) &_mgwrsar_compute_DS_DT_cpp,                 5},
   {"_mgwrsar_local_var_cpp",                    (DL_FUNC) &_mgwrsar_local_var_cpp,                     4},
+  {"_mgwrsar_ridge_step_cpp",                   (DL_FUNC) &_mgwrsar_ridge_step_cpp,                    7},
+  {"_mgwrsar_sparse_step_update_cpp",          (DL_FUNC) &_mgwrsar_sparse_step_update_cpp,            6},
+  {"_mgwrsar_ridge_ops_cpp",                    (DL_FUNC) &_mgwrsar_ridge_ops_cpp,                     5},
+  {"_mgwrsar_sparse_step_dense_cpp",           (DL_FUNC) &_mgwrsar_sparse_step_dense_cpp,             2},
+  {"_mgwrsar_ridge_moments_probe_cpp",          (DL_FUNC) &_mgwrsar_ridge_moments_probe_cpp,           7},
+  {"_mgwrsar_ridge_step_apply_cpp",             (DL_FUNC) &_mgwrsar_ridge_step_apply_cpp,              6},
+  {"_mgwrsar_ridge_moments_multi_cpp",          (DL_FUNC) &_mgwrsar_ridge_moments_multi_cpp,           5},
+  {"_mgwrsar_ridge_cand_multi_cpp",             (DL_FUNC) &_mgwrsar_ridge_cand_multi_cpp,              8},
+  {"_mgwrsar_ridge_moments_cpp",                (DL_FUNC) &_mgwrsar_ridge_moments_cpp,                 6},
+  {"_mgwrsar_ridge_cand_cpp",                   (DL_FUNC) &_mgwrsar_ridge_cand_cpp,                    9},
 
   {NULL, NULL, 0}
 };

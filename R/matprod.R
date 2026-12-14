@@ -30,6 +30,23 @@
   .mgwrsar_matprod_env$optimised
 }
 
+# TRUE when .mgwrsar_matprod() sends its products to the BLAS of R, FALSE when
+# it uses the Eigen product of the package (no optimised BLAS, or forced).
+.mgwrsar_matprod_uses_blas <- function() {
+  backend <- getOption("mgwrsar.matprod", "auto")
+  identical(backend, "blas") || (!identical(backend, "eigen") && .mgwrsar_blas_is_optimised())
+}
+
+# Apple Accelerate (vecLib): its dgemm does not get faster with more threads
+# (n = 4000, M5 Max: 0.31 s with 1 or 8 threads), so threads bring little there.
+.mgwrsar_blas_is_accelerate <- function() {
+  if (is.null(.mgwrsar_matprod_env$accelerate)) {
+    blas <- tryCatch(extSoftVersion()[["BLAS"]], error = function(e) "")
+    .mgwrsar_matprod_env$accelerate <- grepl("veclib|accelerate", blas, ignore.case = TRUE)
+  }
+  .mgwrsar_matprod_env$accelerate
+}
+
 .mgwrsar_matprod <- function(A, B) {
   backend <- getOption("mgwrsar.matprod", "auto")
   if (identical(backend, "blas") ||

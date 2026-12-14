@@ -43,11 +43,18 @@ epanechnikov ("epane"), gaussian ("gauss")) .}
 
 \item{method_pred}{If method_pred = 'TP' (default) prediction is done by recomputing a MGWRSAR model
 with new-data as target points, else if method_pred in ('tWtp_model','model','shepard') a matrix
-for projecting estimated betas is used (see details).}
+for projecting estimated betas is used (see details).
+For the multiscale models (\code{tds_mgwr}, \code{atds_mgwr}, \code{tds_mgtwr},
+\code{tdsb_gwr()}, \code{tdsb_mgwr()}) \code{'TP'} is not implemented and the
+default is \code{'model'}: each coefficient is extrapolated with the kernel of
+the model at its own bandwidth (slot \code{H}; for the top-down boosting
+estimators, the smallest bandwidth at which the coefficient was updated),
+sharpened by \code{exposant}.}
 
 \item{k_extra}{number of neighboors for local parameter extrapolation if shepard kernel is used, default 8.}
 
-\item{exposant}{shapenig parameter for tds_mgtwr model, default 6.}
+\item{exposant}{sharpening power applied to the kernel weights when
+\code{method_pred = 'model'} (multiscale models), default 8.}
 
 \item{...}{predict parameters forwarded.}
 }

@@ -16,7 +16,12 @@
 #' @param Model A character string specifying the model type. Options include "GWR", "MGWR", "OLS", "SAR", etc.
 #' Default is "GWR".
 #' @param control A named list of extra control arguments passed to the \code{MGWRSAR} function
-#' (e.g., \code{adaptive}, \code{NN}, \code{Z}).
+#' (e.g., \code{adaptive}, \code{NN}, \code{Z}). \code{control$criterion} sets the score to minimise:
+#' \code{"AICc"} (default), \code{"CV"} (RMSE of the leave-one-out residuals), \code{"CVtp"},
+#' \code{"AICctp"} or another numeric slot of the fitted model. With a subset of target points
+#' (\code{control$TP}), \code{"AICc"} uses the residuals of all observations and the trace of the
+#' smoother actually fitted, while \code{"CV"}, \code{"CVtp"} and \code{"AICctp"} are computed over
+#' the target points alone.
 #' @param hs_range A numeric vector of length 2 defining the lower and upper bounds for the spatial bandwidth search.
 #' @param ht_range A numeric vector of length 2 defining the lower and upper bounds for the temporal bandwidth search.
 #' Set to \code{NULL} for spatial-only models.
@@ -38,6 +43,12 @@
 #' The function performs a grid search over \code{n_rounds}. In the first round, it tests \code{n_seq}
 #' candidates linearly or geometrically spaced within the provided ranges. In subsequent rounds,
 #' the search range is narrowed around the best candidate from the previous round.
+#' The upper end of the grid is evaluated as the global model (OLS).
+#'
+#' Criteria restricted to the target points are only as representative as the target
+#' points are: when these are selected on residuals (\code{find_TP(type = "residuals")}),
+#' \code{"CV"}, \code{"CVtp"} and \code{"AICctp"} tend to select larger bandwidths than
+#' \code{"AICc"}.
 #'
 #'
 #' @return A list containing:
@@ -107,7 +118,7 @@ search_bandwidths<- function(
     slots <- slotNames(mod)
 
     if (crit %in% c("CV","CVtp")) {
-      if (crit == "CV"   && "RMSE"   %in% slots) return(as.numeric(mod@RMSE))
+      if (crit == "CV"   && "RMSE"   %in% slots) return(as.numeric((if (length(mod@TP) > 0 && length(mod@TP) < length(mod@Y)) mod@RMSEtp else mod@RMSE)))
       if (crit == "CVtp" && "RMSEtp" %in% slots) return(as.numeric(mod@RMSEtp))
       return(NA_real_)
     }
@@ -193,7 +204,7 @@ search_bandwidths<- function(
         if (is.null(mod)) return(Inf)
 
         slots <- slotNames(mod)
-        if (crit == "CV"   && "RMSE"   %in% slots) return(as.numeric(mod@RMSE))
+        if (crit == "CV"   && "RMSE"   %in% slots) return(as.numeric((if (length(mod@TP) > 0 && length(mod@TP) < length(mod@Y)) mod@RMSEtp else mod@RMSE)))
         if (crit == "CVtp" && "RMSEtp" %in% slots) return(as.numeric(mod@RMSEtp))
         return(Inf)
 
@@ -486,6 +497,8 @@ search_bandwidths<- function(
     else { h_s <- H_grid[i, "h_s"]; h_t <- NA_real_ }
 
     control$indexG <- HEAVY$main$indexG; control$dists <- HEAVY$main$dists; control$Z <- HEAVY$Z
+    # a cross-validation criterion needs leave-one-out fits, as in the golden search
+    if ((control$criterion %||% "AICc") %in% c("CV", "CVtp")) { control$isgcv <- TRUE; VTcontrol$isgcv <- TRUE; VDcontrol$isgcv <- TRUE }
     if (has_time) {
       VTcontrol$indexG <- HEAVY$VT$indexG; VTcontrol$dists <- HEAVY$VT$dists; VTcontrol$Z <- HEAVY$Z
       VDcontrol$indexG <- HEAVY$VD$indexG; VDcontrol$dists <- HEAVY$VD$dists; VDcontrol$Z <- HEAVY$Z
@@ -515,6 +528,14 @@ search_bandwidths<- function(
 
     crit <- control$criterion %||% "AICc"
     score <- .get_criterion_value(mod, crit)
+    # the global model at the upper end of the grid: leave-one-out residuals
+    # from the leverages, e_i / (1 - h_i), so that it competes on the same scale
+    if (crit %in% c("CV", "CVtp") && identical(mod@Model, "OLS") &&
+        length(mod@TS) == length(mod@residuals) && length(mod@residuals) > 0) {
+      eloo <- mod@residuals / (1 - mod@TS)
+      idx <- if (length(mod@TP) > 0 && length(mod@TP) < length(eloo)) mod@TP else seq_along(eloo)
+      score <- sqrt(mean(eloo[idx]^2))
+    }
 
     iso <- if ("isolated_idx" %in% slotNames(mod) && length(mod@isolated_idx) > 0) 1L else 0L
     c(h_s = h_s, h_t = h_t, score = score, isolated = iso)
@@ -705,7 +726,9 @@ search_bandwidths<- function(
 
     if (!is.null(refined) && !is.null(refined$model)) {
       crit <- control_o$criterion %||% "AICc"
-      refined_score <- .get_criterion_value(refined$model, crit)
+      # refined$model is refitted without leave-one-out: for a cross-validation
+      # criterion the score to compare is the objective of the golden search
+      refined_score <- if (crit %in% c("CV", "CVtp")) refined$objective else .get_criterion_value(refined$model, crit)
     }
   }
 

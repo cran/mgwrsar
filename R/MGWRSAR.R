@@ -36,7 +36,15 @@
 #' \item{h_w}{The bandwidth value for computing W, default 0.}
 #' \item{Method}{Estimation method for computing the models with Spatial
 #' Dependence. '2SLS' or 'B2SLS', default '2SLS'.}
-#' \item{TP}{Avector of target points, default NULL.}
+#' \item{TP}{A vector of indices of target points, default NULL (every
+#' location is a target point). With a subset of target points the local
+#' coefficients are estimated at the target points and interpolated at the
+#' other locations, with the weights of the estimation kernel (kernels without
+#' compact support) or a Shepard kernel. The slots \code{tS}, \code{edf},
+#' \code{AIC}, \code{AICc} and \code{BIC} then describe the smoother actually
+#' fitted (local fits and interpolation), \code{AICctp} and \code{RMSEtp} the
+#' target points alone, and with \code{isgcv = TRUE} the leave-one-out score
+#' \code{CV} is computed over the target points.}
 #' \item{ncore}{Number of CPU core for parallel computation, default 1}
 #' \item{isgcv}{If TRUE, compute a LOOCV criteria, default FALSE.}
 #' \item{verbose}{Verbose mode, default FALSE.}
@@ -274,7 +282,15 @@ MGWRSAR <- function(formula, data, coords, fixed_vars = NULL, kernels, H,Model =
       }
     }
 
-    if(length(TP)<length(Y) & !TP_estim_as_extrapol & !sum(is.na(model$Betav)>0)){
+    # Subset of target points (TP != 1:n). tS_tp is the trace summed over the
+    # target points, used by the criteria restricted to them (AICctp);
+    # model$tS becomes the trace of the smoother actually fitted (local fits at
+    # the target points, then interpolation of the coefficients elsewhere).
+    tS_tp <- NULL
+    # a global model has no local coefficient to interpolate: the target points
+    # only restrict the TP diagnostics
+    if(length(TP)<length(Y) & !TP_estim_as_extrapol & is.null(model$Betav) & !is.null(model$TS)) tS_tp <- sum(model$TS[TP])
+    if(length(TP)<length(Y) & !TP_estim_as_extrapol & !is.null(model$Betav) & !sum(is.na(model$Betav)>0)){
       ## version Wtp
       if(!(kernels[1] %in% c('epane','bisq','triangle','tcub'))) {
       #Wtp=kernel_matW(H=H,kernels=kernels,coords=S[c(TP,(1:n)[-TP]),],NN=NN,TP=(1:length(TP)),Type=Type,adaptive=adaptive,diagnull=FALSE,alpha=alpha,dists=NULL,indexG=NULL,extrapol=FALSE,QP=NULL)[,-(1:length(TP))]
@@ -286,15 +302,42 @@ MGWRSAR <- function(formula, data, coords, fixed_vars = NULL, kernels, H,Model =
       }
 
       model$Betav[-TP,]=as.matrix(Wtp%*% model$Betav[TP,])
-      TPTS_approx<-lm.influence(lm.fit(X,Y))$hat
-      model$TS[-TP]<-TPTS_approx[-TP]
-      model$tS<-sum(model$TS)
+      # Trace and rows of the smoother at the locations that are not target
+      # points. Convention of the engines: tS and Shat describe the smoother of
+      # the local (varying) part, in terms of the local design.
+      tp_rows <- NULL
+      if(!is.null(model$tS)){
+        tS_tp <- model$tS
+        tr_non <- NULL
+        is_boost <- Model %in% c('GWR_glmboost','GWR_gamboost_linearized')
+        is_glm <- !is_boost && Model %in% c('GWR','GWR_glm','multiscale_gwr','GWR_multiscale') && family$family %in% c('binomial','quasibinomial')
+        if(!is_boost){
+          sm <- tryCatch({
+            Wd_tp <- prep_w(H=H,kernels=MykernelS,Type=Type,adaptive=adaptive,dists=dists,indexG=indexG,alpha=alpha)$Wd
+            if(is_glm) {
+              # local likelihood fits: the engine returns the contributions x_j'A_i e_j
+              if(is.null(model$CZ)) NULL else .tp_smoother_nonTP(D=NULL,TP=TP,Wtp=Wtp,Wd=Wd_tp,indexG=indexG,CZ=model$CZ)
+            } else .tp_smoother_nonTP(D=.tp_local_design(Model,XV,X,Y,W),TP=TP,Wtp=Wtp,Wd=Wd_tp,indexG=indexG,loo=isgcv,
+                                      rows=get_s && !is.null(model$Shat) && NROW(model$Shat)==length(TP))
+          }, error=function(e) NULL)
+          if(!is.null(sm)) { tr_non <- sm$trace; tp_rows <- sm$rows }
+        }
+        # fallbacks: boosting engines return a conventional trace, kept as is;
+        # otherwise the trace over the target points scaled by n / length(TP)
+        model$tS <- if(!is.null(tr_non)) tS_tp + tr_non else if(is_boost) tS_tp else tS_tp*n/length(TP)
+        if(!is.null(model$TS)){
+          # leverages shown for the other locations: those of the global fit
+          TPTS_approx<-lm.influence(lm.fit(X,Y))$hat
+          model$TS[-TP]<-TPTS_approx[-TP]
+        }
+      }
       if(SE) model$SEV[-TP,]=as.matrix(Wtp%*% model$SEV[TP,])
-      if(get_s){
-        S<-matrix(0,nrow=n,ncol=n)
-        S[TP,]<-model$Shat
-        Z=as.matrix(Wtp%*% model$Shat)
-        for(k in 1:ncol(XV)) S[-TP,]<-S[-TP,]+ Z*XV[-TP,k]
+      if(get_s && !is.null(model$Shat) && NROW(model$Shat)==length(TP)){
+        # rows of the target points from the engine, the others interpolated:
+        # x_j' sum_i wtilde_ji A_i (NA when they could not be computed)
+        S<-matrix(NA_real_,nrow=n,ncol=n)
+        S[TP,]<-as.matrix(model$Shat)
+        if(!is.null(tp_rows)) S[-TP,]<-tp_rows
         model$Shat=S
       }
 
@@ -347,3 +390,60 @@ MGWRSAR <- function(formula, data, coords, fixed_vars = NULL, kernels, H,Model =
 
     invisible(mymodel)
   }
+
+# Local design of the varying part, as the engines build it: the smoother
+# described by tS and Shat is the one of this design.
+#' @noRd
+#' @keywords internal
+.tp_local_design <- function(Model, XV, X, Y, W){
+  if(Model == "MGWRSAR_1_0_kv") cbind(XV, PhWY_R(as.matrix(Y), as.matrix(X), W, rep(1, length(Y))))
+  else if(Model == "MGWRSAR_1_kc_0") as.matrix(W %*% Y)
+  else if(Model == "MGWRSAR_1_kc_kv") cbind(XV, as.numeric(W %*% Y))
+  else as.matrix(XV)
+}
+
+# Smoother at the locations that are not target points, when the local
+# coefficients are estimated at the target points TP and interpolated elsewhere
+# with the row-standardised weights Wtp ((n - length(TP)) x length(TP)). The
+# row of location j is x_j' sum_i Wtp[j, i] A_i, with A_i = (D'W_iD)^{-1} D'W_i
+# the local solver of target point i (Wd, indexG: its weights and neighbours,
+# one row per target point). Returns the trace of these rows,
+# sum_j sum_i Wtp[j, i] x_j' A_i e_j, and the rows themselves when rows = TRUE.
+# One p x p system per target point; observations outside the support of W_i
+# contribute nothing. CZ (one row per target point, aligned with indexG) gives
+# the terms x_j' A_i e_j when the engine has computed them (local likelihood);
+# loo drops the target point from its own fit, as the engines do for
+# leave-one-out.
+#' @noRd
+#' @keywords internal
+.tp_smoother_nonTP <- function(D, TP, Wtp, Wd, indexG, CZ = NULL, loo = FALSE, rows = FALSE){
+  n <- if(is.null(D)) max(indexG) else nrow(D)
+  notTP <- (1:n)[-TP]
+  Wtp <- methods::as(methods::as(methods::as(Wtp, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+  tr <- 0
+  S <- if(rows) matrix(0, length(notTP), n) else NULL
+  for(z in seq_along(TP)){
+    nz <- Wtp@p[z] + seq_len(Wtp@p[z + 1L] - Wtp@p[z])   # non-target locations fed by target point z
+    if(length(nz) == 0L) next
+    fed <- Wtp@i[nz] + 1L                                 # their rank among the non-target locations
+    wt <- Wtp@x[nz]
+    w <- Wd[z,]
+    if(loo) w[1L] <- 0
+    keep <- which(w>0)
+    index <- indexG[z,keep]
+    if(!is.null(CZ)) {
+      cz <- CZ[z,keep]
+    } else {
+      wd <- sqrt(w[keep])
+      Xw <- D[index,,drop=FALSE]*wd
+      Zwi <- tryCatch(solve(crossprod(Xw), t(Xw)), error=function(e) NULL)   # p x k, weighted coordinates
+      if(is.null(Zwi)) next
+      cz <- rowSums(Xw*t(Zwi))                                                # x_j' A_z e_j for the neighbours j of z
+      if(rows) S[fed,index] <- S[fed,index] + (D[notTP[fed],,drop=FALSE]*wt) %*% (Zwi*rep(wd,each=nrow(Zwi)))
+    }
+    pos <- match(notTP[fed], index)
+    ok <- !is.na(pos)
+    if(any(ok)) tr <- tr + sum(wt[ok]*cz[pos[ok]])
+  }
+  list(trace=tr, rows=S)
+}

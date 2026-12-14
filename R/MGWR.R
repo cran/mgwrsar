@@ -144,6 +144,16 @@ MGWR <- function(Y, XC, XV, ALL_X = NULL, S, H, NN, kernels, adaptive = FALSE, T
   )
   res$Betac = as.numeric(res$Betac)
   names(res$Betac)=colnames(XC)
+  # Subset of target points: the engine returns one row per target point,
+  # MGWRSAR() expects n rows and interpolates the other locations.
+  if (length(TP_v) < n) {
+    Bv <- matrix(0, n, ncol(res$Betav)); Bv[TP_v, ] <- res$Betav
+    colnames(Bv) <- colnames(res$Betav); res$Betav <- Bv
+    if (!is.null(res$SEV) && NROW(res$SEV) == length(TP_v)) {
+      Sv <- matrix(0, n, NCOL(res$SEV)); Sv[TP_v, ] <- res$SEV; res$SEV <- Sv
+    }
+    if (!is.null(res$TS)) { ts <- rep(0, n); ts[TP_v] <- as.numeric(res$TS); res$TS <- ts }
+  }
 
   if (SE && !isgcv) {
 

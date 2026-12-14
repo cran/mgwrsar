@@ -41,7 +41,12 @@ Default is \code{NULL} (all coefficients are varying).}
 Default is "GWR".}
 
 \item{control}{A named list of extra control arguments passed to the \code{MGWRSAR} function
-(e.g., \code{adaptive}, \code{NN}, \code{Z}).}
+(e.g., \code{adaptive}, \code{NN}, \code{Z}). \code{control$criterion} sets the score to minimise:
+\code{"AICc"} (default), \code{"CV"} (RMSE of the leave-one-out residuals), \code{"CVtp"},
+\code{"AICctp"} or another numeric slot of the fitted model. With a subset of target points
+(\code{control$TP}), \code{"AICc"} uses the residuals of all observations and the trace of the
+smoother actually fitted, while \code{"CV"}, \code{"CVtp"} and \code{"AICctp"} are computed over
+the target points alone.}
 
 \item{hs_range}{A numeric vector of length 2 defining the lower and upper bounds for the spatial bandwidth search.}
 
@@ -88,6 +93,12 @@ before optionally applying a golden section search for final refinement.
 The function performs a grid search over \code{n_rounds}. In the first round, it tests \code{n_seq}
 candidates linearly or geometrically spaced within the provided ranges. In subsequent rounds,
 the search range is narrowed around the best candidate from the previous round.
+The upper end of the grid is evaluated as the global model (OLS).
+
+Criteria restricted to the target points are only as representative as the target
+points are: when these are selected on residuals (\code{find_TP(type = "residuals")}),
+\code{"CV"}, \code{"CVtp"} and \code{"AICctp"} tend to select larger bandwidths than
+\code{"AICc"}.
 }
 \seealso{
 \code{\link{MGWRSAR}}

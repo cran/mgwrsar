@@ -24,7 +24,7 @@
 #' \itemize{
 #'   \item \code{'tds_mgwr'} (default): Top-Down Scale MGWR (Stage 1 only).
 #'   \item \code{'atds_mgwr'}: Adaptive Top-Down Scale MGWR (Stage 1 + Stage 2 boosting).
-#'   \item \code{'atds_gwr'}: Univariate Adaptive Top-Down Scale GWR.
+#'   \item \code{'tdsb_gwr'}: Top-Down Scale boosting of a GWR with a single coefficient (\code{'atds_gwr'}, the former name, is still accepted).
 #' }
 #' @param kernels A character string or vector specifying the kernel type (e.g., \code{'triangle'}, \code{'bisq'}, \code{'gauss'}). Default is \code{'triangle'}.
 #' @param fixed_vars A character vector indicating the names of variables with spatially stationary (fixed) coefficients. Default is \code{NULL}.
@@ -33,6 +33,7 @@
 #' \describe{
 #'   \item{\code{nns}}{Integer. Number of bandwidth steps in the decreasing sequence (default 20, should be less than n/8 and maxit/2).}
 #'   \item{\code{get_AIC}}{Logical. If \code{TRUE}, computes AICc (slower). Default \code{FALSE} (except for \code{'atds_mgwr'}).}
+#'   \item{\code{boost_order}}{Numeric (experimental). For the univariate top-down boosting \code{tdsb_gwr()}, used by the second stage of \code{'atds_mgwr'}: target order \code{p} of the smoother, from which the learning rate is deduced, \code{eta = 1 - rho^p}, \code{rho} being the mean ratio of two successive bandwidths of the grid (to the power 1/2 for an adaptive kernel). \code{NULL} or \code{Inf} (default): \code{eta = 1}, the original algorithm. A vector of orders runs one descent per order and keeps the smallest AICc. In simulations a finite order improved the univariate smoother but not the second stage of \code{'atds_mgwr'}.}
 #'   \item{\code{init_model}}{Character. Initial model type to start backfitting: \code{'OLS'} (default), \code{'GWR'}, \code{'GTWR'}, or \code{'known'}.}
 #'   \item{\code{ncore}}{Integer. Number of cores for parallelization. Default 1.}
 #'   \item{\code{tol}}{Numeric. Convergence tolerance. Default 0.001.}
@@ -92,6 +93,7 @@ TDS_MGWR <- function(formula, data, coords,
                          control_tds = list(nns = 20, get_AIC = FALSE, init_model = "OLS"),
                          control = list(adaptive = TRUE)) {
   coords_o<-coords
+  Model <- .mgwrsar_model_name(Model)
   if(is.null(control_tds$verbose)) control_tds$verbose=FALSE
 
   set_bandwidth_bounds <- function(coords, X, time = NULL,
@@ -222,8 +224,8 @@ TDS_MGWR <- function(formula, data, coords,
       # ============================================================
       # [1] MODEL CHECKS AND BASIC DIMENSIONS
       # ============================================================
-      if (!(Model %in% c('tds_mgwr', 'tds_mgtwr','atds_mgwr', 'atds_gwr')))
-        stop('Only atds_gwr, tds_mgwr and atds_mgwr Model can be estimated using Top Down Scale approach in this release.')
+      if (!(Model %in% c('tds_mgwr', 'tds_mgtwr','atds_mgwr', 'tdsb_gwr')))
+        stop('Only tdsb_gwr, tds_mgwr and atds_mgwr Model can be estimated using Top Down Scale approach in this release.')
 
       n_time <- m <- n <- nrow(data)
       if (identical(control$Type, "GDT") && !is.null(control$Z) &&
@@ -560,7 +562,7 @@ TDS_MGWR <- function(formula, data, coords,
       # ============================================================
       if (!is.null(minv)) V <- V[V > minv]
 
-      if (Model != "atds_gwr") V <- c(first_nn, V)
+      if (Model != "tdsb_gwr") V <- c(first_nn, V)
 
       if (is.null(control_tds$min_dist) && !control$adaptive[1]) {
         min_dist <- min(V)
@@ -701,7 +703,7 @@ TDS_MGWR <- function(formula, data, coords,
       # ============================================================
       if (!is.null(minv)) V <- V[V > minv]
       
-      if (Model != "atds_gwr") V <- c(first_nn, V)
+      if (Model != "tdsb_gwr") V <- c(first_nn, V)
       
       if (is.null(control_tds[["min_dist"]]) && !control$adaptive[1]) {
         min_dist <- min(V)
@@ -2321,7 +2323,7 @@ TDS_MGWR <- function(formula, data, coords,
             model_tds <- MGWRSAR(formula = myformula_bk, data = data, coords = coords, fixed_vars = k, kernels = kernels, H = NULL, Model = 'OLS', control = controlv)
             HH[[k]] <- n
             model_tds@Betav <- as.matrix(rep(model_tds@Betac, n), ncol = 1)
-          } else { model_tds <- atds_gwr(formula = myformula_bk, data = data, coords = coords, kernels = kernels, fixed_vars = NULL, control_tds = control_tds2, control = controlv)
+          } else { model_tds <- tdsb_gwr(formula = myformula_bk, data = data, coords = coords, kernels = kernels, fixed_vars = NULL, control_tds = control_tds2, control = controlv)
           }
           betav <- model_tds@Betav
           e0 = residuals(model_tds)

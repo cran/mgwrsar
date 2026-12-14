@@ -111,7 +111,15 @@ with spatial autocorrelation (SAR models with spatially varying coefficients).
 \item{h_w}{The bandwidth value for computing W, default 0.}
 \item{Method}{Estimation method for computing the models with Spatial
 Dependence. '2SLS' or 'B2SLS', default '2SLS'.}
-\item{TP}{Avector of target points, default NULL.}
+\item{TP}{A vector of indices of target points, default NULL (every
+location is a target point). With a subset of target points the local
+coefficients are estimated at the target points and interpolated at the
+other locations, with the weights of the estimation kernel (kernels without
+compact support) or a Shepard kernel. The slots \code{tS}, \code{edf},
+\code{AIC}, \code{AICc} and \code{BIC} then describe the smoother actually
+fitted (local fits and interpolation), \code{AICctp} and \code{RMSEtp} the
+target points alone, and with \code{isgcv = TRUE} the leave-one-out score
+\code{CV} is computed over the target points.}
 \item{ncore}{Number of CPU core for parallel computation, default 1}
 \item{isgcv}{If TRUE, compute a LOOCV criteria, default FALSE.}
 \item{verbose}{Verbose mode, default FALSE.}

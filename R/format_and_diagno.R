@@ -107,14 +107,19 @@ if(!is.null(new_data)) {mymodel <- list(Betav = model$Betav, Betac = model$Betac
         mymodel@RMSEtp=rmse(mymodel@residuals[TP])
         mymodel@RMSE=rmse(mymodel@residuals) ## used for optimization with CV
         if(Model!='SAR'){
-          if(isgcv) mymodel@CV=mymodel@RMSE
-          mymodel@edf   <- n-mymodel@tS*n/m
-          mymodel@AIC   <- n*log(SSR/n)+2*(model$tS*n/m)+n+n*log(2*pi)
-          mymodel@AICc <- aicc_f(mymodel@residuals,model$tS*n/m,n)
-          mymodel@AICctp<- aicc_f(mymodel@residuals[TP],model$tS,m)
+          # leave-one-out residuals exist at the target points only
+          if(isgcv) mymodel@CV=if(m<n) mymodel@RMSEtp else mymodel@RMSE
+          # with a subset of target points, MGWRSAR() sets e$tS_tp to the trace
+          # summed over the target points and model$tS to the trace of the
+          # fitted smoother; otherwise both are model$tS (m = n)
+          if(!is.null(e$tS_tp)) { df_full <- model$tS; df_tp <- e$tS_tp } else { df_full <- model$tS*n/m; df_tp <- model$tS }
+          mymodel@edf   <- n-df_full
+          mymodel@AIC   <- n*log(SSR/n)+2*(df_full)+n+n*log(2*pi)
+          mymodel@AICc <- aicc_f(mymodel@residuals,df_full,n)
+          mymodel@AICctp<- aicc_f(mymodel@residuals[TP],df_tp,m)
           mymodel@R2    <- 1-SSR/SST
           mymodel@R2_adj<- 1-(1-mymodel@R2)*(n-1)/(mymodel@edf-1)
-          mymodel@BIC   <- n*log(SSR/n)+n*log(2*pi)+log(n)*model$tS*n/m
+          mymodel@BIC   <- n*log(SSR/n)+n*log(2*pi)+log(n)*df_full
           mymodel@loglik <- -(n/2)*(log(SSR/n))-(n/2)*(log(2*pi))-(n/2)
         }
       } else {

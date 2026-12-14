@@ -22,3 +22,26 @@ journal = "Regional Science and Urban Economics",
 year = "2017",
 doi = "10.1016/j.regsciurbeco.2017.04.001",
 keywords = "Local models, Geographically weighted regression, Mixed GWR, SAR")
+
+
+bibentry(bibtype = "article",
+title = "Top-down scale approaches for multiscale GWR with locally adaptive bandwidths",
+author = "Ghislain Geniaux",
+journal = "Journal of Geographical Systems",
+year = "2026",
+volume = "28",
+pages = "27--76",
+doi = "10.1007/s10109-025-00481-4")
+
+bibentry(bibtype = "unpublished",
+title = "A Top-Down Scale Approach for Multiscale Geographically and Temporally Weighted Regression",
+author = "Ghislain Geniaux and César Martinez and Samuel Soubeyrand",
+year = "2026",
+note = "Preprint, HAL hal-05535410, version 2",
+url = "https://hal.science/hal-05535410v2")
+
+bibentry(bibtype = "unpublished",
+title = "Multiscale geographically weighted regression by top-down scale boosting",
+author = "Ghislain Geniaux and César Martinez",
+year = "2026",
+note = "Preprint")

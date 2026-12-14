@@ -1,0 +1,415 @@
+---
+title: "Speeding up multiscale GWR by boosting: exact shortcuts, threads and probe vectors"
+author: "Ghislain Geniaux"
+date: "2026-12-12"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{Speeding up multiscale GWR by boosting: exact shortcuts, threads and probe vectors}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+This note explains how `tdsb_mgwr()`, the multiscale GWR estimated by
+boosting, is made faster, and what each option costs in accuracy. It covers
+three levers:
+
+1. shortcuts that leave the results unchanged and are always on;
+2. threads, which also leave the results unchanged;
+3. an approximation of the trace of the hat matrix, and of the standard
+   errors, by probe vectors, used by default from 10 000 observations.
+
+The first two are safe in every case. The third changes the results slightly,
+and most of this note is about what "slightly" means and how it was checked.
+
+All timings quoted below were measured on two machines: a laptop with Apple
+silicon (M5 Max, Accelerate BLAS, one thread unless stated) and a 2014 server
+(Xeon E5-2637 v3, OpenBLAS, 8 cores). They are orders of magnitude, not
+guarantees.
+
+# Where the time goes
+
+`tdsb_mgwr()` descends a grid of bandwidths, from the whole sample down to a
+few neighbours, in one or several cycles. At each bandwidth it does two things.
+
+- **It compares candidate sets of coefficients.** The active set, each set
+  obtained by dropping one active coefficient, and each set obtained by adding
+  back a coefficient at rest, are fitted by local ridge regressions of the
+  current residual. The set with the smallest AICc is retained.
+- **It updates the hat matrix.** The AICc needs the trace of the hat matrix
+  $S$ of the whole procedure. After a step with hat matrix $H$ and learning
+  rate $\eta$, $S \leftarrow S + \eta\,(H - H S)$: a product of two
+  $n \times n$ matrices.
+
+With $n = 4000$ and four coefficients, a fit of two cycles tried about 280
+candidate fits and retained 36 steps. Before the changes described here, half
+of the time went into the candidates and half into the 36 matrix products.
+
+# Shortcuts that do not change the results
+
+Nothing has to be set: these are the defaults.
+
+**Shared cross-products.** All the candidates of a bandwidth use the same
+neighbours, the same kernel weights and the same residual. Their local
+cross-products $X^\top W X$ and $X^\top W r$ are sub-blocks of those of the
+full set of coefficients. They are computed once per bandwidth; each candidate
+reads its sub-block, and only the retained candidate is fitted in full.
+
+**A threshold that follows the BLAS.** The update of $S$ has a sparse routine,
+good when each location has few neighbours, and a dense one. The threshold
+between the two, `sparse_ratio`, is a share of the sample. When R is linked to
+an optimised BLAS the dense product is fast and the threshold is low (0.03;
+anything between 0.02 and 0.05 gives the same time). Without an optimised BLAS
+the package uses its own, slower, dense product, and the sparse routine stays
+better up to a quarter of the sample (0.25): at $n = 4000$ a fit took 62 s
+with a threshold between 0.15 and 0.35, against 78 s at 0.05 and 96 s at 0.02.
+
+`control_tds$fast_cand = FALSE` restores the full fit of every candidate. The
+two give the same model:
+
+
+``` r
+simu <- simu_multiscale(600, myseed = 1, config_snr = 0.9)
+fit <- function(...) tdsb_mgwr(Y ~ X1 + X2 + X3, data = simu$mydata, coords = simu$coords,
+                                  control_tds = list(...))
+m_fast <- fit()                      # default
+m_full <- fit(fast_cand = FALSE)     # every candidate fitted in full
+max(abs(m_fast@Betav - m_full@Betav))
+#> [1] 0
+c(fast = m_fast@AICc, full = m_full@AICc)
+#>    fast    full 
+#> 2802.35 2802.35
+```
+
+Measured gain, two cycles, one thread, same results to the last printed digit:
+
+| n | before | after | ratio |
+|---|---|---|---|
+| 1000 (laptop) | 1.6 to 2.7 s | 0.6 to 1.35 s | 2.0 to 2.7 |
+| 4000 (laptop) | 32.9 s | 18.7 s | 1.8 |
+| 4000 (server) | 160 s | 122.5 s | 1.3 |
+
+At $n = 4000$ what remains is almost entirely the 36 dense products. With an
+exact hat matrix and one thread there is little left to gain: the next two
+sections are the two ways around that floor.
+
+# Threads
+
+`control_tds$ncore` sets the number of threads of the native routines and of
+the dense products. The results are the same as with one thread.
+
+Two conditions apply.
+
+- **The package must be built with OpenMP** for the native routines to use
+  several threads. This is off by default and is requested at installation:
+
+
+``` r
+Sys.setenv(MGWRSAR_OPENMP = "1")
+install.packages("mgwrsar", type = "source")
+```
+
+- **The BLAS must gain from threads.** OpenBLAS and MKL do. Apple Accelerate
+  does not: its product of two $4000 \times 4000$ matrices takes 0.31 s with
+  one thread and with eight. With the default `threads = "auto"`, threads are
+  therefore left off when R is linked to Accelerate, and used otherwise.
+  `threads = TRUE` or `FALSE` forces the choice.
+
+
+``` r
+m <- tdsb_mgwr(Y ~ X1 + X2 + X3, data = simu$mydata, coords = simu$coords,
+                  control_tds = list(ncore = 8))                   # threads if the BLAS gains from them
+m <- tdsb_mgwr(Y ~ X1 + X2 + X3, data = simu$mydata, coords = simu$coords,
+                  control_tds = list(ncore = 8, threads = FALSE))  # one core whatever the BLAS
+```
+
+Measured on the server (OpenBLAS, package built with OpenMP), two cycles:
+
+| n | 1 thread | 2 | 4 | 8 |
+|---|---|---|---|---|
+| 1000 | 6.6 s | 5.9 s | 5.5 s | 9.5 s |
+| 4000 | 122.5 s | 75.9 s | 52.0 s | 42.7 s |
+
+Threads pay for large samples: at $n = 4000$, eight threads are 2.9 times
+faster than one, and 3.75 times faster than the version before the shortcuts.
+At $n = 1000$ they bring little, and eight threads are slower than four: the
+matrices are too small. On the laptop, eight threads bring 12 % at $n = 4000$.
+
+With `ridge = 0` (the unpenalised GWR engine), `ncore` keeps its former
+meaning: the candidates of a bandwidth are fitted by forked processes.
+
+# Probe vectors: the trace without the hat matrix
+
+## The idea
+
+The hat matrix is only used through its trace. For any matrix $A$ and a vector
+$z$ of independent random signs $\pm 1$,
+$$E\,[z^\top A z] = \mathrm{tr}(A).$$
+This is Hutchinson's estimator: the trace is estimated by the average of
+$z^\top A z$ over a few such vectors, called probes here.
+
+The useful point is that $S z$ does not require $S$. It is the fitted value of
+the boosting applied to the pseudo-response $z$. So the procedure carries,
+next to the residual of the response, the residuals $r_z = (I - S)\,z$ of $m$
+probes, and updates them at each step exactly as it updates the residual of
+the response: $r_z \leftarrow r_z - \eta\,H r_z$. Then
+$$\widehat{\mathrm{tr}}(S) = K + \frac{1}{m}\sum_z z^\top (S - S_0)\, z ,$$
+where $S_0$ is the hat matrix of the initial least-squares fit, of trace $K$.
+
+No $n \times n$ matrix is formed. A step costs of the order of $n\,v$
+operations per probe, with $v$ the number of neighbours, instead of a product
+of $n \times n$ matrices, and the memory is of order $n$ per probe.
+
+Two properties are worth stating plainly.
+
+- **Nothing is approximated from one step to the next.** Each $r_z$ is the
+  exact $(I - S)\,z$ of the current state, up to rounding. The only
+  approximation is the final average over $m$ draws. The error after 36 steps
+  is the sampling error of one matrix, not the sum of 36 errors.
+- **The same probes are used throughout the descent**, so that the comparison
+  of two candidates at a bandwidth is far more accurate than the level of the
+  trace itself.
+
+## Using it
+
+`control_tds$probes` controls the mode.
+
+| value | meaning |
+|---|---|
+| `NULL` (default) | probe mode from `probe_n = 10000` observations, exact below |
+| `FALSE` | never |
+| `TRUE` or a number | always, with 30 probes or with that number |
+
+`probe_seed` (default 1) sets the random signs. The random generator of the
+caller is left untouched, and two calls give the same result.
+
+The probe mode needs the ridge learner (the default), and it is not available
+with `blocksize`, with the local freezing or with `global_crit = "loocv"`,
+which read the hat matrix. In the automatic mode these options fall back on
+the exact computation; with `probes = TRUE` they are refused.
+
+
+``` r
+m_exact <- fit(probes = FALSE)
+m_probe <- fit(probes = 30)
+dim(m_exact@Shat); dim(m_probe@Shat)       # the hat matrix is not returned in probe mode
+#> [1] 600 600
+#> [1] 0 0
+rbind(exact = c(trace = m_exact@tS, AICc = m_exact@AICc),
+      probes = c(trace = m_probe@tS, AICc = m_probe@AICc))
+#>           trace     AICc
+#> exact  184.1348 2802.350
+#> probes 184.9379 2805.541
+```
+
+The true coefficients of this simulated example are known, so the accuracy of
+the two fits can be compared directly:
+
+
+``` r
+truth <- as.matrix(simu$mydata[, paste0("Beta", 1:4)])
+rmse <- function(m) sqrt(colMeans((m@Betav - truth)^2))
+round(rbind(exact = rmse(m_exact), probes = rmse(m_probe)), 3)
+#>        Intercept   X1    X2    X3
+#> exact      0.269 0.45 0.997 1.032
+#> probes     0.269 0.45 0.996 1.032
+```
+
+## The model depends on the probe seed
+
+The trace of a given model is well estimated. But the descent makes many
+decisions, and some of them are nearly ties: a coefficient enters or leaves on
+an AICc difference smaller than the noise of the estimate. Another seed can
+flip such a decision, and the path then differs.
+
+
+``` r
+m_seed2 <- fit(probes = 30, probe_seed = 2)
+round(rbind(seed1 = c(trace = m_probe@tS, AICc = m_probe@AICc, rmse = mean(rmse(m_probe))),
+            seed2 = c(trace = m_seed2@tS, AICc = m_seed2@AICc, rmse = mean(rmse(m_seed2))),
+            exact = c(trace = m_exact@tS, AICc = m_exact@AICc, rmse = mean(rmse(m_exact)))), 3)
+#>         trace     AICc  rmse
+#> seed1 184.938 2805.541 0.687
+#> seed2 184.928 2801.607 0.685
+#> exact 184.135 2802.350 0.687
+```
+
+These are different models of the same quality: the decisions that flip
+separate candidates that neither the AICc nor the error can tell apart. The
+next section gives the evidence. In practice, keep `probe_seed` fixed for a
+reproducible analysis, and do not read a meaning into the difference between
+two seeds.
+
+More probes do not remove this dependence at a reasonable cost: it disappears
+only when the noise is smaller than the smallest AICc gap met on the path.
+With 3000 probes at $n = 1000$, the path still differed from the exact one on
+one data set of three.
+
+## What was checked
+
+**No bias.** With 3000 probes at $n = 1000$, the estimated trace joins the
+exact one: 244.9 against 245.2, 276.0 against 275.0 and 226.1 against 228.5 on
+three data sets.
+
+**No drift along the path.** The probes that estimate the trace also drive the
+choice of the candidates, which could bias the trace of the retained model
+downwards. The trace used during the descent was compared with the trace of
+the same model re-estimated on fresh probes that took no part in the choices.
+
+| n | probes | cases | difference, descent minus fresh probes |
+|---|---|---|---|
+| 1000 | 30 | 6 | -0.8 % to +0.5 % |
+| 1000 | 100 | 6 | -0.8 % to +0.8 % |
+| 4000 | 30 | 2 | +0.9 % and -0.4 % |
+| 4000 | 100 | 2 | +1.1 % and -0.7 % |
+
+The differences have both signs and stay below 1.1 %.
+
+**Same accuracy as the exact computation, on simulated data.** Mean root mean
+squared error of the coefficients, multiscale design of this vignette, each
+data set fitted exactly and then with 30 probes for several probe seeds.
+
+| | n = 1000 | n = 4000 |
+|---|---|---|
+| data sets x probe seeds | 30 x 5 | 6 x 4 |
+| error, exact | 0.5618 | 0.3240 |
+| error, probes | 0.5617 | 0.3229 |
+| ratio probes / exact | 0.9997 | 0.997 |
+| one descent against the exact fit | -1.3 % to +1.9 % | -2.8 % to +0.4 % |
+| descents giving the exact model | 7 of 150 | 2 of 24 |
+
+The standard deviation of the error between probe seeds is 0.002; between data
+sets it is 0.045 at $n = 1000$ and 0.018 at $n = 4000$.
+
+**Same accuracy on real data.** Six data sets of 4000 observations, three
+random splits with 5 % of the observations held out, exact fit and 30 probes
+with two probe seeds, prediction with `predict(method_pred = "model")`.
+
+| data set | K | out-of-sample RMSE, probes / exact | range over the descents |
+|---|---|---|---|
+| bird functional diversity | 4 | 1.000 | 0.998 to 1.000 |
+| California house values | 7 | 1.007 | 1.000 to 1.012 |
+| King County house prices | 8 | 1.000 | 0.992 to 1.003 |
+| post-fire vegetation recovery | 11 | 1.000 | 0.991 to 1.008 |
+| Vaucluse house prices | 12 | 1.009 | 0.995 to 1.026 |
+| wildfire severity | 14 | 1.000 | 0.995 to 1.004 |
+
+Over the six sets the ratio is 1.003 (standard error 0.002), and two probe
+seeds on the same split differ by 0.27 % on average.
+
+**What was not checked.** Correlated covariates, the gaussian kernel and fixed
+bandwidths; and no comparison with the exact computation at 10 000
+observations or more, where the mode is used by default.
+
+## How much faster
+
+One thread on the laptop, two cycles.
+
+| data | n | K | exact | 30 probes | ratio |
+|---|---|---|---|---|---|
+| simulated | 4000 | 4 | 19.2 s | 6.4 s | 3.0 |
+| bird functional diversity | 3800 | 4 | 21.4 s | 7.7 s | 2.8 |
+| California house values | 3800 | 7 | 23.0 s | 10.0 s | 2.3 |
+| Vaucluse house prices | 3800 | 12 | 24.4 s | 12.7 s | 1.9 |
+| wildfire severity | 3800 | 14 | 32.0 s | 17.1 s | 1.9 |
+| simulated | 10 000 | 4 | not run | 40.7 s | |
+
+The gain is smaller with many coefficients, and it grows with $n$, since the
+exact computation grows like $n^3$ and the probe mode like $n^2$. The
+threshold of 10 000 observations is a choice about memory as much as about
+time: below it the exact computation is affordable and free of noise.
+
+The memory does not fall to nothing: at 10 000 observations the peak was
+9.8 GB, because the tables of sorted neighbours and distances are still
+$n \times n$ and the widest bandwidth weights every observation.
+
+# Standard errors by probes
+
+## The idea
+
+The exact standard error of coefficient $k$ at location $i$ is
+$\hat\sigma\,(\sum_j P_{k,ij}^2)^{1/2}$, where $P_k$ is the $n \times n$
+matrix such that $\hat\beta_k = P_k\,y$. For a vector $z$ of random signs,
+$$E\,[(P_k z)_i^2] = \sum_j P_{k,ij}^2 .$$
+And $P_k z$ is the coefficient $k$ returned by the procedure, with its path
+held fixed, for the pseudo-response $z$. So the retained path is replayed once
+on $m_{se}$ probes, and the variance of $\hat\beta_k$ at $i$ is estimated by
+$\hat\sigma^2$ times the mean of $(P_k z)_i^2$ over the probes.
+
+The assumption is that of the exact standard errors: the path (bandwidths,
+entries and exits) is treated as fixed.
+
+Each standard error is estimated separately at its location from $m_{se}$
+draws. Its relative error is about $1/\sqrt{2\,m_{se}}$, whatever $n$: 13 %
+with 30 probes, 7 % with 100, 5 % with 200. This is why the standard errors
+use more probes than the trace, 200 by default (`probes_se`), and why they are
+computed by a replay of the retained steps only, not during the descent.
+
+## Using it
+
+
+``` r
+m_exact_se <- fit(probes = FALSE, get_se = TRUE)
+m_probe_se <- fit(probes = 30, get_se = TRUE, probes_se = 200)
+ratio <- m_probe_se@sev / m_exact_se@sev
+round(apply(ratio, 2, median), 3)                        # close to 1 for each coefficient
+#> Intercept        X1        X2        X3 
+#>     1.008     1.006     0.991     1.003
+c(sd_log_ratio = sd(log(ratio)), theory = 1 / sqrt(2 * 200))
+#> sd_log_ratio       theory 
+#>   0.04613262   0.05000000
+```
+
+The two fits compared here follow different paths, so the ratio mixes the
+noise of the probes with the difference between two models; on one data set
+of 1000 observations where the two paths coincided, the median ratio was 0.997
+and the dispersion 4.7 %.
+
+The replay also returns the trace re-estimated on its own probes, a free
+check of the trace used in the descent:
+
+
+``` r
+c(descent = m_probe_se@tS, replay = attr(m_probe_se@sev, "trace_check"))
+#>  descent   replay 
+#> 184.9379 184.4190
+```
+
+## Cost
+
+The standard errors are the expensive part of the probe mode: 200 probes are
+applied to every retained step, against 30 during the descent.
+
+| n | fit, 30 probes | fit and standard errors |
+|---|---|---|
+| 4000 | 6.2 s | 20.2 s (exact: 60.5 s) |
+| 10 000 | 40.7 s | 142 s, 16.7 GB at the peak |
+
+A map of significance tolerates a noise of 5 to 10 % on the standard errors;
+a smaller `probes_se` is then enough. For a precise interval at a few
+locations, increase it.
+
+# Summary
+
+| option of `control_tds` | default | results | when it pays |
+|---|---|---|---|
+| `fast_cand` | `TRUE` | unchanged | always |
+| `sparse_ratio` | 0.03 or 0.25, by BLAS | unchanged | leave on the default |
+| `ncore`, with an OpenMP build | 1 | unchanged | large n, BLAS other than Accelerate |
+| `threads` | `"auto"` | unchanged | leave on `"auto"` |
+| `probes` | from 10 000 observations | close, seed-dependent | large n, memory |
+| `probes_se` (with `get_se`) | 200 | standard errors within 5 % | when standard errors are needed |
+
+A reasonable use:
+
+- below a few thousand observations, the defaults;
+- on a server, a build with OpenMP and `ncore` set to the cores available,
+  from a few thousand observations;
+- from 10 000 observations, the probe mode comes on by itself; fix
+  `probe_seed`, and add `get_se = TRUE` only if the standard errors are used;
+- to try the probe mode on a smaller sample, or to check it against the exact
+  computation on your own data, set `probes = 30` and compare with
+  `probes = FALSE`.

@@ -102,7 +102,7 @@ golden_search_bandwidth <- function(
       if (is.null(mod)) return(Inf)
       slots <- slotNames(mod)
 
-      if (crit == "CV" && "RMSE" %in% slots) val <- mod@RMSE
+      if (crit == "CV" && "RMSE" %in% slots) val <- (if (length(mod@TP) > 0 && length(mod@TP) < length(mod@Y)) mod@RMSEtp else mod@RMSE)
       else if (crit == "CVtp" && "RMSEtp" %in% slots) val <- mod@RMSEtp
       else val <- Inf
 

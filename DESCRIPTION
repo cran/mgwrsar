@@ -1,16 +1,16 @@
 Package: mgwrsar
 Type: Package
 Title: GWR, Mixed GWR with Spatial Autocorrelation and Multiscale
-        GWR/GTWR (Top-Down Scale Approaches)
-Version: 1.4.4
-Date: 2026-10-28
+        GWR/GTWR (Top-Down Scale Backfitting and Boosting)
+Version: 1.5.1
+Date: 2026-12-11
 Maintainer: Ghislain Geniaux <ghislain.geniaux@inrae.fr>
-Description: Provides methods for Geographically Weighted Regression with spatial autocorrelation (Geniaux and Martinetti 2017) <doi:10.1016/j.regsciurbeco.2017.04.001>. Implements Multiscale Geographically Weighted Regression with Top-Down Scale approaches (Geniaux 2026) <doi:10.1007/s10109-025-00481-4>.
+Description: Provides methods for Geographically Weighted Regression with spatial autocorrelation (Geniaux and Martinetti 2017) <doi:10.1016/j.regsciurbeco.2017.04.001>. Implements Multiscale Geographically Weighted Regression with Top-Down Scale approaches (Geniaux 2026) <doi:10.1007/s10109-025-00481-4>, their extension to Multiscale Geographically and Temporally Weighted Regression (Geniaux, Martinez and Soubeyrand 2026) <https://hal.science/hal-05535410v2>, and Multiscale Geographically Weighted Regression by top-down scale boosting (Geniaux and Martinez 2026).
 License: GPL (>= 2)
 Depends: R (>= 3.5.0), sp, Matrix
 Imports: Rcpp, ggplot2, sf, knitr, methods, doParallel, foreach, nabor,
-        mapview, rlang, dplyr, gridExtra, grid, mboost, mgcv, caret,
-        stringr, plotly, RhpcBLASctl, magrittr, lifecycle
+        rlang, dplyr, gridExtra, grid, mboost, mgcv, caret, stringr,
+        plotly, RhpcBLASctl, magrittr, lifecycle
 Suggests: rmarkdown
 VignetteBuilder: knitr
 LinkingTo: Rcpp, RcppEigen, RcppArmadillo
@@ -29,10 +29,10 @@ Authors@R: c(person(given = "Ghislain",
                person(given = "César",
                       family = "Martinez",
                       role = "aut"))
-Packaged: 2026-11-03 12:50:24 UTC; geniaux
+Packaged: 2026-12-12 21:23:27 UTC; geniaux
 Author: Ghislain Geniaux [aut, cre],
   Davide Martinetti [aut],
   César Martinez [aut]
 Config/roxygen2/version: 8.1.0
 Repository: CRAN
-Date/Publication: 2026-11-05 09:10:02 UTC
+Date/Publication: 2026-12-14 09:00:02 UTC

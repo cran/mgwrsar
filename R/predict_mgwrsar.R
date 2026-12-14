@@ -15,6 +15,15 @@ if(!is(model,'mgwrsar')) stop('A mgwrsar class object is required')
 
   tp_supported <- model@Model %in% c("GWR","MGWR")  # + other models if truly supported
 
+  ## Multiscale models estimated by TDS_MGWR(), tdsb_gwr() or tdsb_mgwr():
+  ## the default is method_pred = 'model', each coefficient being extrapolated
+  ## with the kernel of the model at its own bandwidth (slot H: for the
+  ## top-down boosting estimators, the smallest bandwidth at which the
+  ## coefficient was updated). 'TP' is not implemented for these models, and
+  ## 'tWtp_model', to which it used to be redirected, fails on them.
+  if (method_pred == "TP" && model@Model %in% c("multiscale_gwr", "tds_mgwr", "atds_mgwr", "tds_gwr", "tdsb_gwr", "atds_gwr", "tds_mgtwr"))
+    method_pred <- "model"
+
   if (method_pred == "TP" && !tp_supported) {
     warning("method_pred='TP' is only implemented for ... Switching to 'tWtp_model'.")
     method_pred <- "tWtp_model"
@@ -134,7 +143,7 @@ if(is.null(newdata) | is.null(newdata_coords)) stop('provide the newdata and new
   j_pos <- unique(row_idx)
 
 
-  if(is.null(W) & !(model@Model %in% c('OLS','GWR','GWR_glmboost','MGWR','multiscale_gwr','tds_mgwr','tds_mgtwr','atds_mgwr','atds_gwr'))) {
+  if(is.null(W) & !(model@Model %in% c('OLS','GWR','GWR_glmboost','MGWR','multiscale_gwr','tds_mgwr','tds_mgtwr','atds_mgwr','tdsb_gwr','atds_gwr'))) {
     if(!is.null(model@h_w)){
       h_w=model@h_w
       kernel_w=model@kernel_w
@@ -242,7 +251,7 @@ if(model@Model=='OLS') {
   beta_in=cbind(model@Betav,matrix(model@Betac,nrow=m,ncol=length(model@Betac),byrow=TRUE))
   colnames(beta_in)=c(colnames(model@Betav),names(model@Betac))
 
-} else if(model@Model %in% c('multiscale_gwr','tds_mgwr','atds_mgwr','atds_gwr','tds_mgtwr')){
+} else if(model@Model %in% c('multiscale_gwr','tds_mgwr','atds_mgwr','tdsb_gwr','atds_gwr','tds_mgtwr')){
 beta_in=model@Betav
 
 } else if(model@Model=='MGWRSAR_0_0_kv'){
@@ -270,7 +279,7 @@ if(!(model@Model %in% c('OLS','SAR'))) tokeep=which(!is.na(beta_in[,1]))
 ##### compute W_extra and Beta_proj_out
 ##############
 
-if(model@Model %in% c('multiscale_gwr','tds_mgwr','atds_mgwr','atds_gwr','tds_mgtwr')){
+if(model@Model %in% c('multiscale_gwr','tds_mgwr','atds_mgwr','tdsb_gwr','atds_gwr','tds_mgtwr')){
   if(method_pred!='tWtp_model') res=prep_d(coords,NN=model@NN,TP=O,extrapol=TRUE,ratio=1,QP=S,kernels=model@kernels,Type=model@Type)
   if(method_pred!='shepard'){
   Beta_proj_out=matrix(0,ncol=ncol(beta_in),nrow=length(O))
@@ -409,7 +418,7 @@ if(model@Model %in% c('multiscale_gwr','tds_mgwr','atds_mgwr','atds_gwr','tds_mg
     }
 }
 
-if(!(model@Model %in% c('OLS','SAR','multiscale_gwr','tds_mgwr','atds_mgwr','atds_gwr','tds_mgtwr')) ) {
+if(!(model@Model %in% c('OLS','SAR','multiscale_gwr','tds_mgwr','atds_mgwr','tdsb_gwr','atds_gwr','tds_mgtwr')) ) {
   # 1) reset to zero all rows j affected by duplicates
   if(length(j_pos)>0){
     W_extra[j_pos, ] <- 0

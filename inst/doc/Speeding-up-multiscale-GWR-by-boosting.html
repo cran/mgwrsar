@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+<meta name="author" content="Ghislain Geniaux" />
+
+<meta name="date" content="2026-12-12" />
+
+<title>Speeding up multiscale GWR by boosting: exact shortcuts, threads and probe vectors</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">Speeding up multiscale GWR by boosting:
+exact shortcuts, threads and probe vectors</h1>
+<h4 class="author">Ghislain Geniaux</h4>
+<h4 class="date">2026-12-12</h4>
+
+
+<div id="TOC">
+<ul>
+<li><a href="#where-the-time-goes" id="toc-where-the-time-goes">Where
+the time goes</a></li>
+<li><a href="#shortcuts-that-do-not-change-the-results" id="toc-shortcuts-that-do-not-change-the-results">Shortcuts that do not
+change the results</a></li>
+<li><a href="#threads" id="toc-threads">Threads</a></li>
+<li><a href="#probe-vectors-the-trace-without-the-hat-matrix" id="toc-probe-vectors-the-trace-without-the-hat-matrix">Probe vectors:
+the trace without the hat matrix</a>
+<ul>
+<li><a href="#the-idea" id="toc-the-idea">The idea</a></li>
+<li><a href="#using-it" id="toc-using-it">Using it</a></li>
+<li><a href="#the-model-depends-on-the-probe-seed" id="toc-the-model-depends-on-the-probe-seed">The model depends on the
+probe seed</a></li>
+<li><a href="#what-was-checked" id="toc-what-was-checked">What was
+checked</a></li>
+<li><a href="#how-much-faster" id="toc-how-much-faster">How much
+faster</a></li>
+</ul></li>
+<li><a href="#standard-errors-by-probes" id="toc-standard-errors-by-probes">Standard errors by probes</a>
+<ul>
+<li><a href="#the-idea-1" id="toc-the-idea-1">The idea</a></li>
+<li><a href="#using-it-1" id="toc-using-it-1">Using it</a></li>
+<li><a href="#cost" id="toc-cost">Cost</a></li>
+</ul></li>
+<li><a href="#summary" id="toc-summary">Summary</a></li>
+</ul>
+</div>
+
+<p>This note explains how <code>tdsb_mgwr()</code>, the multiscale GWR
+estimated by boosting, is made faster, and what each option costs in
+accuracy. It covers three levers:</p>
+<ol style="list-style-type: decimal">
+<li>shortcuts that leave the results unchanged and are always on;</li>
+<li>threads, which also leave the results unchanged;</li>
+<li>an approximation of the trace of the hat matrix, and of the standard
+errors, by probe vectors, used by default from 10 000 observations.</li>
+</ol>
+<p>The first two are safe in every case. The third changes the results
+slightly, and most of this note is about what “slightly” means and how
+it was checked.</p>
+<p>All timings quoted below were measured on two machines: a laptop with
+Apple silicon (M5 Max, Accelerate BLAS, one thread unless stated) and a
+2014 server (Xeon E5-2637 v3, OpenBLAS, 8 cores). They are orders of
+magnitude, not guarantees.</p>
+<div id="where-the-time-goes" class="section level1">
+<h1>Where the time goes</h1>
+<p><code>tdsb_mgwr()</code> descends a grid of bandwidths, from the
+whole sample down to a few neighbours, in one or several cycles. At each
+bandwidth it does two things.</p>
+<ul>
+<li><strong>It compares candidate sets of coefficients.</strong> The
+active set, each set obtained by dropping one active coefficient, and
+each set obtained by adding back a coefficient at rest, are fitted by
+local ridge regressions of the current residual. The set with the
+smallest AICc is retained.</li>
+<li><strong>It updates the hat matrix.</strong> The AICc needs the trace
+of the hat matrix <span class="math inline">\(S\)</span> of the whole
+procedure. After a step with hat matrix <span class="math inline">\(H\)</span> and learning rate <span class="math inline">\(\eta\)</span>, <span class="math inline">\(S
+\leftarrow S + \eta\,(H - H S)\)</span>: a product of two <span class="math inline">\(n \times n\)</span> matrices.</li>
+</ul>
+<p>With <span class="math inline">\(n = 4000\)</span> and four
+coefficients, a fit of two cycles tried about 280 candidate fits and
+retained 36 steps. Before the changes described here, half of the time
+went into the candidates and half into the 36 matrix products.</p>
+</div>
+<div id="shortcuts-that-do-not-change-the-results" class="section level1">
+<h1>Shortcuts that do not change the results</h1>
+<p>Nothing has to be set: these are the defaults.</p>
+<p><strong>Shared cross-products.</strong> All the candidates of a
+bandwidth use the same neighbours, the same kernel weights and the same
+residual. Their local cross-products <span class="math inline">\(X^\top
+W X\)</span> and <span class="math inline">\(X^\top W r\)</span> are
+sub-blocks of those of the full set of coefficients. They are computed
+once per bandwidth; each candidate reads its sub-block, and only the
+retained candidate is fitted in full.</p>
+<p><strong>A threshold that follows the BLAS.</strong> The update of
+<span class="math inline">\(S\)</span> has a sparse routine, good when
+each location has few neighbours, and a dense one. The threshold between
+the two, <code>sparse_ratio</code>, is a share of the sample. When R is
+linked to an optimised BLAS the dense product is fast and the threshold
+is low (0.03; anything between 0.02 and 0.05 gives the same time).
+Without an optimised BLAS the package uses its own, slower, dense
+product, and the sparse routine stays better up to a quarter of the
+sample (0.25): at <span class="math inline">\(n = 4000\)</span> a fit
+took 62 s with a threshold between 0.15 and 0.35, against 78 s at 0.05
+and 96 s at 0.02.</p>
+<p><code>control_tds$fast_cand = FALSE</code> restores the full fit of
+every candidate. The two give the same model:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a>simu <span class="ot">&lt;-</span> <span class="fu">simu_multiscale</span>(<span class="dv">600</span>, <span class="at">myseed =</span> <span class="dv">1</span>, <span class="at">config_snr =</span> <span class="fl">0.9</span>)</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="cf">function</span>(...) <span class="fu">tdsb_mgwr</span>(Y <span class="sc">~</span> X1 <span class="sc">+</span> X2 <span class="sc">+</span> X3, <span class="at">data =</span> simu<span class="sc">$</span>mydata, <span class="at">coords =</span> simu<span class="sc">$</span>coords,</span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>                                  <span class="at">control_tds =</span> <span class="fu">list</span>(...))</span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a>m_fast <span class="ot">&lt;-</span> <span class="fu">fit</span>()                      <span class="co"># default</span></span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a>m_full <span class="ot">&lt;-</span> <span class="fu">fit</span>(<span class="at">fast_cand =</span> <span class="cn">FALSE</span>)     <span class="co"># every candidate fitted in full</span></span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="fu">max</span>(<span class="fu">abs</span>(m_fast<span class="sc">@</span>Betav <span class="sc">-</span> m_full<span class="sc">@</span>Betav))</span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="co">#&gt; [1] 0</span></span>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a><span class="fu">c</span>(<span class="at">fast =</span> m_fast<span class="sc">@</span>AICc, <span class="at">full =</span> m_full<span class="sc">@</span>AICc)</span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a><span class="co">#&gt;    fast    full </span></span>
+<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a><span class="co">#&gt; 2802.35 2802.35</span></span></code></pre></div>
+<p>Measured gain, two cycles, one thread, same results to the last
+printed digit:</p>
+<table>
+<thead>
+<tr class="header">
+<th>n</th>
+<th>before</th>
+<th>after</th>
+<th>ratio</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1000 (laptop)</td>
+<td>1.6 to 2.7 s</td>
+<td>0.6 to 1.35 s</td>
+<td>2.0 to 2.7</td>
+</tr>
+<tr class="even">
+<td>4000 (laptop)</td>
+<td>32.9 s</td>
+<td>18.7 s</td>
+<td>1.8</td>
+</tr>
+<tr class="odd">
+<td>4000 (server)</td>
+<td>160 s</td>
+<td>122.5 s</td>
+<td>1.3</td>
+</tr>
+</tbody>
+</table>
+<p>At <span class="math inline">\(n = 4000\)</span> what remains is
+almost entirely the 36 dense products. With an exact hat matrix and one
+thread there is little left to gain: the next two sections are the two
+ways around that floor.</p>
+</div>
+<div id="threads" class="section level1">
+<h1>Threads</h1>
+<p><code>control_tds$ncore</code> sets the number of threads of the
+native routines and of the dense products. The results are the same as
+with one thread.</p>
+<p>Two conditions apply.</p>
+<ul>
+<li><strong>The package must be built with OpenMP</strong> for the
+native routines to use several threads. This is off by default and is
+requested at installation:</li>
+</ul>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">Sys.setenv</span>(<span class="at">MGWRSAR_OPENMP =</span> <span class="st">&quot;1&quot;</span>)</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="fu">install.packages</span>(<span class="st">&quot;mgwrsar&quot;</span>, <span class="at">type =</span> <span class="st">&quot;source&quot;</span>)</span></code></pre></div>
+<ul>
+<li><strong>The BLAS must gain from threads.</strong> OpenBLAS and MKL
+do. Apple Accelerate does not: its product of two <span class="math inline">\(4000 \times 4000\)</span> matrices takes 0.31 s
+with one thread and with eight. With the default
+<code>threads = &quot;auto&quot;</code>, threads are therefore left off when R is
+linked to Accelerate, and used otherwise. <code>threads = TRUE</code> or
+<code>FALSE</code> forces the choice.</li>
+</ul>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>m <span class="ot">&lt;-</span> <span class="fu">tdsb_mgwr</span>(Y <span class="sc">~</span> X1 <span class="sc">+</span> X2 <span class="sc">+</span> X3, <span class="at">data =</span> simu<span class="sc">$</span>mydata, <span class="at">coords =</span> simu<span class="sc">$</span>coords,</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>                  <span class="at">control_tds =</span> <span class="fu">list</span>(<span class="at">ncore =</span> <span class="dv">8</span>))                   <span class="co"># threads if the BLAS gains from them</span></span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>m <span class="ot">&lt;-</span> <span class="fu">tdsb_mgwr</span>(Y <span class="sc">~</span> X1 <span class="sc">+</span> X2 <span class="sc">+</span> X3, <span class="at">data =</span> simu<span class="sc">$</span>mydata, <span class="at">coords =</span> simu<span class="sc">$</span>coords,</span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>                  <span class="at">control_tds =</span> <span class="fu">list</span>(<span class="at">ncore =</span> <span class="dv">8</span>, <span class="at">threads =</span> <span class="cn">FALSE</span>))  <span class="co"># one core whatever the BLAS</span></span></code></pre></div>
+<p>Measured on the server (OpenBLAS, package built with OpenMP), two
+cycles:</p>
+<table>
+<thead>
+<tr class="header">
+<th>n</th>
+<th>1 thread</th>
+<th>2</th>
+<th>4</th>
+<th>8</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1000</td>
+<td>6.6 s</td>
+<td>5.9 s</td>
+<td>5.5 s</td>
+<td>9.5 s</td>
+</tr>
+<tr class="even">
+<td>4000</td>
+<td>122.5 s</td>
+<td>75.9 s</td>
+<td>52.0 s</td>
+<td>42.7 s</td>
+</tr>
+</tbody>
+</table>
+<p>Threads pay for large samples: at <span class="math inline">\(n =
+4000\)</span>, eight threads are 2.9 times faster than one, and 3.75
+times faster than the version before the shortcuts. At <span class="math inline">\(n = 1000\)</span> they bring little, and eight
+threads are slower than four: the matrices are too small. On the laptop,
+eight threads bring 12 % at <span class="math inline">\(n =
+4000\)</span>.</p>
+<p>With <code>ridge = 0</code> (the unpenalised GWR engine),
+<code>ncore</code> keeps its former meaning: the candidates of a
+bandwidth are fitted by forked processes.</p>
+</div>
+<div id="probe-vectors-the-trace-without-the-hat-matrix" class="section level1">
+<h1>Probe vectors: the trace without the hat matrix</h1>
+<div id="the-idea" class="section level2">
+<h2>The idea</h2>
+<p>The hat matrix is only used through its trace. For any matrix <span class="math inline">\(A\)</span> and a vector <span class="math inline">\(z\)</span> of independent random signs <span class="math inline">\(\pm 1\)</span>, <span class="math display">\[E\,[z^\top A z] = \mathrm{tr}(A).\]</span> This
+is Hutchinson’s estimator: the trace is estimated by the average of
+<span class="math inline">\(z^\top A z\)</span> over a few such vectors,
+called probes here.</p>
+<p>The useful point is that <span class="math inline">\(S z\)</span>
+does not require <span class="math inline">\(S\)</span>. It is the
+fitted value of the boosting applied to the pseudo-response <span class="math inline">\(z\)</span>. So the procedure carries, next to the
+residual of the response, the residuals <span class="math inline">\(r_z
+= (I - S)\,z\)</span> of <span class="math inline">\(m\)</span> probes,
+and updates them at each step exactly as it updates the residual of the
+response: <span class="math inline">\(r_z \leftarrow r_z - \eta\,H
+r_z\)</span>. Then <span class="math display">\[\widehat{\mathrm{tr}}(S)
+= K + \frac{1}{m}\sum_z z^\top (S - S_0)\, z ,\]</span> where <span class="math inline">\(S_0\)</span> is the hat matrix of the initial
+least-squares fit, of trace <span class="math inline">\(K\)</span>.</p>
+<p>No <span class="math inline">\(n \times n\)</span> matrix is formed.
+A step costs of the order of <span class="math inline">\(n\,v\)</span>
+operations per probe, with <span class="math inline">\(v\)</span> the
+number of neighbours, instead of a product of <span class="math inline">\(n \times n\)</span> matrices, and the memory is of
+order <span class="math inline">\(n\)</span> per probe.</p>
+<p>Two properties are worth stating plainly.</p>
+<ul>
+<li><strong>Nothing is approximated from one step to the next.</strong>
+Each <span class="math inline">\(r_z\)</span> is the exact <span class="math inline">\((I - S)\,z\)</span> of the current state, up to
+rounding. The only approximation is the final average over <span class="math inline">\(m\)</span> draws. The error after 36 steps is the
+sampling error of one matrix, not the sum of 36 errors.</li>
+<li><strong>The same probes are used throughout the descent</strong>, so
+that the comparison of two candidates at a bandwidth is far more
+accurate than the level of the trace itself.</li>
+</ul>
+</div>
+<div id="using-it" class="section level2">
+<h2>Using it</h2>
+<p><code>control_tds$probes</code> controls the mode.</p>
+<table>
+<colgroup>
+<col width="50%" />
+<col width="50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>value</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>NULL</code> (default)</td>
+<td>probe mode from <code>probe_n = 10000</code> observations, exact
+below</td>
+</tr>
+<tr class="even">
+<td><code>FALSE</code></td>
+<td>never</td>
+</tr>
+<tr class="odd">
+<td><code>TRUE</code> or a number</td>
+<td>always, with 30 probes or with that number</td>
+</tr>
+</tbody>
+</table>
+<p><code>probe_seed</code> (default 1) sets the random signs. The random
+generator of the caller is left untouched, and two calls give the same
+result.</p>
+<p>The probe mode needs the ridge learner (the default), and it is not
+available with <code>blocksize</code>, with the local freezing or with
+<code>global_crit = &quot;loocv&quot;</code>, which read the hat matrix. In the
+automatic mode these options fall back on the exact computation; with
+<code>probes = TRUE</code> they are refused.</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>m_exact <span class="ot">&lt;-</span> <span class="fu">fit</span>(<span class="at">probes =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>m_probe <span class="ot">&lt;-</span> <span class="fu">fit</span>(<span class="at">probes =</span> <span class="dv">30</span>)</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a><span class="fu">dim</span>(m_exact<span class="sc">@</span>Shat); <span class="fu">dim</span>(m_probe<span class="sc">@</span>Shat)       <span class="co"># the hat matrix is not returned in probe mode</span></span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="co">#&gt; [1] 600 600</span></span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a><span class="co">#&gt; [1] 0 0</span></span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a><span class="fu">rbind</span>(<span class="at">exact =</span> <span class="fu">c</span>(<span class="at">trace =</span> m_exact<span class="sc">@</span>tS, <span class="at">AICc =</span> m_exact<span class="sc">@</span>AICc),</span>
+<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a>      <span class="at">probes =</span> <span class="fu">c</span>(<span class="at">trace =</span> m_probe<span class="sc">@</span>tS, <span class="at">AICc =</span> m_probe<span class="sc">@</span>AICc))</span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a><span class="co">#&gt;           trace     AICc</span></span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a><span class="co">#&gt; exact  184.1348 2802.350</span></span>
+<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a><span class="co">#&gt; probes 184.9379 2805.541</span></span></code></pre></div>
+<p>The true coefficients of this simulated example are known, so the
+accuracy of the two fits can be compared directly:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>truth <span class="ot">&lt;-</span> <span class="fu">as.matrix</span>(simu<span class="sc">$</span>mydata[, <span class="fu">paste0</span>(<span class="st">&quot;Beta&quot;</span>, <span class="dv">1</span><span class="sc">:</span><span class="dv">4</span>)])</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>rmse <span class="ot">&lt;-</span> <span class="cf">function</span>(m) <span class="fu">sqrt</span>(<span class="fu">colMeans</span>((m<span class="sc">@</span>Betav <span class="sc">-</span> truth)<span class="sc">^</span><span class="dv">2</span>))</span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="fu">round</span>(<span class="fu">rbind</span>(<span class="at">exact =</span> <span class="fu">rmse</span>(m_exact), <span class="at">probes =</span> <span class="fu">rmse</span>(m_probe)), <span class="dv">3</span>)</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="co">#&gt;        Intercept   X1    X2    X3</span></span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a><span class="co">#&gt; exact      0.269 0.45 0.997 1.032</span></span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a><span class="co">#&gt; probes     0.269 0.45 0.996 1.032</span></span></code></pre></div>
+</div>
+<div id="the-model-depends-on-the-probe-seed" class="section level2">
+<h2>The model depends on the probe seed</h2>
+<p>The trace of a given model is well estimated. But the descent makes
+many decisions, and some of them are nearly ties: a coefficient enters
+or leaves on an AICc difference smaller than the noise of the estimate.
+Another seed can flip such a decision, and the path then differs.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>m_seed2 <span class="ot">&lt;-</span> <span class="fu">fit</span>(<span class="at">probes =</span> <span class="dv">30</span>, <span class="at">probe_seed =</span> <span class="dv">2</span>)</span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a><span class="fu">round</span>(<span class="fu">rbind</span>(<span class="at">seed1 =</span> <span class="fu">c</span>(<span class="at">trace =</span> m_probe<span class="sc">@</span>tS, <span class="at">AICc =</span> m_probe<span class="sc">@</span>AICc, <span class="at">rmse =</span> <span class="fu">mean</span>(<span class="fu">rmse</span>(m_probe))),</span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>            <span class="at">seed2 =</span> <span class="fu">c</span>(<span class="at">trace =</span> m_seed2<span class="sc">@</span>tS, <span class="at">AICc =</span> m_seed2<span class="sc">@</span>AICc, <span class="at">rmse =</span> <span class="fu">mean</span>(<span class="fu">rmse</span>(m_seed2))),</span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a>            <span class="at">exact =</span> <span class="fu">c</span>(<span class="at">trace =</span> m_exact<span class="sc">@</span>tS, <span class="at">AICc =</span> m_exact<span class="sc">@</span>AICc, <span class="at">rmse =</span> <span class="fu">mean</span>(<span class="fu">rmse</span>(m_exact)))), <span class="dv">3</span>)</span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="co">#&gt;         trace     AICc  rmse</span></span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a><span class="co">#&gt; seed1 184.938 2805.541 0.687</span></span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a><span class="co">#&gt; seed2 184.928 2801.607 0.685</span></span>
+<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a><span class="co">#&gt; exact 184.135 2802.350 0.687</span></span></code></pre></div>
+<p>These are different models of the same quality: the decisions that
+flip separate candidates that neither the AICc nor the error can tell
+apart. The next section gives the evidence. In practice, keep
+<code>probe_seed</code> fixed for a reproducible analysis, and do not
+read a meaning into the difference between two seeds.</p>
+<p>More probes do not remove this dependence at a reasonable cost: it
+disappears only when the noise is smaller than the smallest AICc gap met
+on the path. With 3000 probes at <span class="math inline">\(n =
+1000\)</span>, the path still differed from the exact one on one data
+set of three.</p>
+</div>
+<div id="what-was-checked" class="section level2">
+<h2>What was checked</h2>
+<p><strong>No bias.</strong> With 3000 probes at <span class="math inline">\(n = 1000\)</span>, the estimated trace joins the
+exact one: 244.9 against 245.2, 276.0 against 275.0 and 226.1 against
+228.5 on three data sets.</p>
+<p><strong>No drift along the path.</strong> The probes that estimate
+the trace also drive the choice of the candidates, which could bias the
+trace of the retained model downwards. The trace used during the descent
+was compared with the trace of the same model re-estimated on fresh
+probes that took no part in the choices.</p>
+<table>
+<thead>
+<tr class="header">
+<th>n</th>
+<th>probes</th>
+<th>cases</th>
+<th>difference, descent minus fresh probes</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1000</td>
+<td>30</td>
+<td>6</td>
+<td>-0.8 % to +0.5 %</td>
+</tr>
+<tr class="even">
+<td>1000</td>
+<td>100</td>
+<td>6</td>
+<td>-0.8 % to +0.8 %</td>
+</tr>
+<tr class="odd">
+<td>4000</td>
+<td>30</td>
+<td>2</td>
+<td>+0.9 % and -0.4 %</td>
+</tr>
+<tr class="even">
+<td>4000</td>
+<td>100</td>
+<td>2</td>
+<td>+1.1 % and -0.7 %</td>
+</tr>
+</tbody>
+</table>
+<p>The differences have both signs and stay below 1.1 %.</p>
+<p><strong>Same accuracy as the exact computation, on simulated
+data.</strong> Mean root mean squared error of the coefficients,
+multiscale design of this vignette, each data set fitted exactly and
+then with 30 probes for several probe seeds.</p>
+<table>
+<colgroup>
+<col width="33%" />
+<col width="33%" />
+<col width="33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th>n = 1000</th>
+<th>n = 4000</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>data sets x probe seeds</td>
+<td>30 x 5</td>
+<td>6 x 4</td>
+</tr>
+<tr class="even">
+<td>error, exact</td>
+<td>0.5618</td>
+<td>0.3240</td>
+</tr>
+<tr class="odd">
+<td>error, probes</td>
+<td>0.5617</td>
+<td>0.3229</td>
+</tr>
+<tr class="even">
+<td>ratio probes / exact</td>
+<td>0.9997</td>
+<td>0.997</td>
+</tr>
+<tr class="odd">
+<td>one descent against the exact fit</td>
+<td>-1.3 % to +1.9 %</td>
+<td>-2.8 % to +0.4 %</td>
+</tr>
+<tr class="even">
+<td>descents giving the exact model</td>
+<td>7 of 150</td>
+<td>2 of 24</td>
+</tr>
+</tbody>
+</table>
+<p>The standard deviation of the error between probe seeds is 0.002;
+between data sets it is 0.045 at <span class="math inline">\(n =
+1000\)</span> and 0.018 at <span class="math inline">\(n =
+4000\)</span>.</p>
+<p><strong>Same accuracy on real data.</strong> Six data sets of 4000
+observations, three random splits with 5 % of the observations held out,
+exact fit and 30 probes with two probe seeds, prediction with
+<code>predict(method_pred = &quot;model&quot;)</code>.</p>
+<table>
+<colgroup>
+<col width="25%" />
+<col width="25%" />
+<col width="25%" />
+<col width="25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>data set</th>
+<th>K</th>
+<th>out-of-sample RMSE, probes / exact</th>
+<th>range over the descents</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>bird functional diversity</td>
+<td>4</td>
+<td>1.000</td>
+<td>0.998 to 1.000</td>
+</tr>
+<tr class="even">
+<td>California house values</td>
+<td>7</td>
+<td>1.007</td>
+<td>1.000 to 1.012</td>
+</tr>
+<tr class="odd">
+<td>King County house prices</td>
+<td>8</td>
+<td>1.000</td>
+<td>0.992 to 1.003</td>
+</tr>
+<tr class="even">
+<td>post-fire vegetation recovery</td>
+<td>11</td>
+<td>1.000</td>
+<td>0.991 to 1.008</td>
+</tr>
+<tr class="odd">
+<td>Vaucluse house prices</td>
+<td>12</td>
+<td>1.009</td>
+<td>0.995 to 1.026</td>
+</tr>
+<tr class="even">
+<td>wildfire severity</td>
+<td>14</td>
+<td>1.000</td>
+<td>0.995 to 1.004</td>
+</tr>
+</tbody>
+</table>
+<p>Over the six sets the ratio is 1.003 (standard error 0.002), and two
+probe seeds on the same split differ by 0.27 % on average.</p>
+<p><strong>What was not checked.</strong> Correlated covariates, the
+gaussian kernel and fixed bandwidths; and no comparison with the exact
+computation at 10 000 observations or more, where the mode is used by
+default.</p>
+</div>
+<div id="how-much-faster" class="section level2">
+<h2>How much faster</h2>
+<p>One thread on the laptop, two cycles.</p>
+<table>
+<thead>
+<tr class="header">
+<th>data</th>
+<th>n</th>
+<th>K</th>
+<th>exact</th>
+<th>30 probes</th>
+<th>ratio</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>simulated</td>
+<td>4000</td>
+<td>4</td>
+<td>19.2 s</td>
+<td>6.4 s</td>
+<td>3.0</td>
+</tr>
+<tr class="even">
+<td>bird functional diversity</td>
+<td>3800</td>
+<td>4</td>
+<td>21.4 s</td>
+<td>7.7 s</td>
+<td>2.8</td>
+</tr>
+<tr class="odd">
+<td>California house values</td>
+<td>3800</td>
+<td>7</td>
+<td>23.0 s</td>
+<td>10.0 s</td>
+<td>2.3</td>
+</tr>
+<tr class="even">
+<td>Vaucluse house prices</td>
+<td>3800</td>
+<td>12</td>
+<td>24.4 s</td>
+<td>12.7 s</td>
+<td>1.9</td>
+</tr>
+<tr class="odd">
+<td>wildfire severity</td>
+<td>3800</td>
+<td>14</td>
+<td>32.0 s</td>
+<td>17.1 s</td>
+<td>1.9</td>
+</tr>
+<tr class="even">
+<td>simulated</td>
+<td>10 000</td>
+<td>4</td>
+<td>not run</td>
+<td>40.7 s</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>The gain is smaller with many coefficients, and it grows with <span class="math inline">\(n\)</span>, since the exact computation grows like
+<span class="math inline">\(n^3\)</span> and the probe mode like <span class="math inline">\(n^2\)</span>. The threshold of 10 000 observations
+is a choice about memory as much as about time: below it the exact
+computation is affordable and free of noise.</p>
+<p>The memory does not fall to nothing: at 10 000 observations the peak
+was 9.8 GB, because the tables of sorted neighbours and distances are
+still <span class="math inline">\(n \times n\)</span> and the widest
+bandwidth weights every observation.</p>
+</div>
+</div>
+<div id="standard-errors-by-probes" class="section level1">
+<h1>Standard errors by probes</h1>
+<div id="the-idea-1" class="section level2">
+<h2>The idea</h2>
+<p>The exact standard error of coefficient <span class="math inline">\(k\)</span> at location <span class="math inline">\(i\)</span> is <span class="math inline">\(\hat\sigma\,(\sum_j P_{k,ij}^2)^{1/2}\)</span>,
+where <span class="math inline">\(P_k\)</span> is the <span class="math inline">\(n \times n\)</span> matrix such that <span class="math inline">\(\hat\beta_k = P_k\,y\)</span>. For a vector <span class="math inline">\(z\)</span> of random signs, <span class="math display">\[E\,[(P_k z)_i^2] = \sum_j P_{k,ij}^2 .\]</span>
+And <span class="math inline">\(P_k z\)</span> is the coefficient <span class="math inline">\(k\)</span> returned by the procedure, with its
+path held fixed, for the pseudo-response <span class="math inline">\(z\)</span>. So the retained path is replayed once
+on <span class="math inline">\(m_{se}\)</span> probes, and the variance
+of <span class="math inline">\(\hat\beta_k\)</span> at <span class="math inline">\(i\)</span> is estimated by <span class="math inline">\(\hat\sigma^2\)</span> times the mean of <span class="math inline">\((P_k z)_i^2\)</span> over the probes.</p>
+<p>The assumption is that of the exact standard errors: the path
+(bandwidths, entries and exits) is treated as fixed.</p>
+<p>Each standard error is estimated separately at its location from
+<span class="math inline">\(m_{se}\)</span> draws. Its relative error is
+about <span class="math inline">\(1/\sqrt{2\,m_{se}}\)</span>, whatever
+<span class="math inline">\(n\)</span>: 13 % with 30 probes, 7 % with
+100, 5 % with 200. This is why the standard errors use more probes than
+the trace, 200 by default (<code>probes_se</code>), and why they are
+computed by a replay of the retained steps only, not during the
+descent.</p>
+</div>
+<div id="using-it-1" class="section level2">
+<h2>Using it</h2>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>m_exact_se <span class="ot">&lt;-</span> <span class="fu">fit</span>(<span class="at">probes =</span> <span class="cn">FALSE</span>, <span class="at">get_se =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>m_probe_se <span class="ot">&lt;-</span> <span class="fu">fit</span>(<span class="at">probes =</span> <span class="dv">30</span>, <span class="at">get_se =</span> <span class="cn">TRUE</span>, <span class="at">probes_se =</span> <span class="dv">200</span>)</span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>ratio <span class="ot">&lt;-</span> m_probe_se<span class="sc">@</span>sev <span class="sc">/</span> m_exact_se<span class="sc">@</span>sev</span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="fu">round</span>(<span class="fu">apply</span>(ratio, <span class="dv">2</span>, median), <span class="dv">3</span>)                        <span class="co"># close to 1 for each coefficient</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="co">#&gt; Intercept        X1        X2        X3 </span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt;     1.008     1.006     0.991     1.003</span></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a><span class="fu">c</span>(<span class="at">sd_log_ratio =</span> <span class="fu">sd</span>(<span class="fu">log</span>(ratio)), <span class="at">theory =</span> <span class="dv">1</span> <span class="sc">/</span> <span class="fu">sqrt</span>(<span class="dv">2</span> <span class="sc">*</span> <span class="dv">200</span>))</span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a><span class="co">#&gt; sd_log_ratio       theory </span></span>
+<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a><span class="co">#&gt;   0.04613262   0.05000000</span></span></code></pre></div>
+<p>The two fits compared here follow different paths, so the ratio mixes
+the noise of the probes with the difference between two models; on one
+data set of 1000 observations where the two paths coincided, the median
+ratio was 0.997 and the dispersion 4.7 %.</p>
+<p>The replay also returns the trace re-estimated on its own probes, a
+free check of the trace used in the descent:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="fu">c</span>(<span class="at">descent =</span> m_probe_se<span class="sc">@</span>tS, <span class="at">replay =</span> <span class="fu">attr</span>(m_probe_se<span class="sc">@</span>sev, <span class="st">&quot;trace_check&quot;</span>))</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a><span class="co">#&gt;  descent   replay </span></span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a><span class="co">#&gt; 184.9379 184.4190</span></span></code></pre></div>
+</div>
+<div id="cost" class="section level2">
+<h2>Cost</h2>
+<p>The standard errors are the expensive part of the probe mode: 200
+probes are applied to every retained step, against 30 during the
+descent.</p>
+<table>
+<thead>
+<tr class="header">
+<th>n</th>
+<th>fit, 30 probes</th>
+<th>fit and standard errors</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>4000</td>
+<td>6.2 s</td>
+<td>20.2 s (exact: 60.5 s)</td>
+</tr>
+<tr class="even">
+<td>10 000</td>
+<td>40.7 s</td>
+<td>142 s, 16.7 GB at the peak</td>
+</tr>
+</tbody>
+</table>
+<p>A map of significance tolerates a noise of 5 to 10 % on the standard
+errors; a smaller <code>probes_se</code> is then enough. For a precise
+interval at a few locations, increase it.</p>
+</div>
+</div>
+<div id="summary" class="section level1">
+<h1>Summary</h1>
+<table>
+<colgroup>
+<col width="25%" />
+<col width="25%" />
+<col width="25%" />
+<col width="25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>option of <code>control_tds</code></th>
+<th>default</th>
+<th>results</th>
+<th>when it pays</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>fast_cand</code></td>
+<td><code>TRUE</code></td>
+<td>unchanged</td>
+<td>always</td>
+</tr>
+<tr class="even">
+<td><code>sparse_ratio</code></td>
+<td>0.03 or 0.25, by BLAS</td>
+<td>unchanged</td>
+<td>leave on the default</td>
+</tr>
+<tr class="odd">
+<td><code>ncore</code>, with an OpenMP build</td>
+<td>1</td>
+<td>unchanged</td>
+<td>large n, BLAS other than Accelerate</td>
+</tr>
+<tr class="even">
+<td><code>threads</code></td>
+<td><code>&quot;auto&quot;</code></td>
+<td>unchanged</td>
+<td>leave on <code>&quot;auto&quot;</code></td>
+</tr>
+<tr class="odd">
+<td><code>probes</code></td>
+<td>from 10 000 observations</td>
+<td>close, seed-dependent</td>
+<td>large n, memory</td>
+</tr>
+<tr class="even">
+<td><code>probes_se</code> (with <code>get_se</code>)</td>
+<td>200</td>
+<td>standard errors within 5 %</td>
+<td>when standard errors are needed</td>
+</tr>
+</tbody>
+</table>
+<p>A reasonable use:</p>
+<ul>
+<li>below a few thousand observations, the defaults;</li>
+<li>on a server, a build with OpenMP and <code>ncore</code> set to the
+cores available, from a few thousand observations;</li>
+<li>from 10 000 observations, the probe mode comes on by itself; fix
+<code>probe_seed</code>, and add <code>get_se = TRUE</code> only if the
+standard errors are used;</li>
+<li>to try the probe mode on a smaller sample, or to check it against
+the exact computation on your own data, set <code>probes = 30</code> and
+compare with <code>probes = FALSE</code>.</li>
+</ul>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

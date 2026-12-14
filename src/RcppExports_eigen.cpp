@@ -59,6 +59,73 @@ Rcpp::NumericMatrix local_var_cpp(const Rcpp::NumericMatrix& Wd,
                                   const Rcpp::NumericMatrix& X,
                                   int nthreads);
 
+// defined in ridge_step.cpp
+Rcpp::List ridge_ops_cpp(const Rcpp::NumericMatrix& Wd,
+                         const Rcpp::IntegerMatrix& indexG,
+                         const Rcpp::NumericMatrix& Xa,
+                         const Rcpp::NumericVector& pen,
+                         int nthreads);
+// defined in sparse_step.cpp
+Rcpp::NumericMatrix sparse_step_dense_cpp(const Rcpp::NumericMatrix& val,
+                                          const Rcpp::IntegerMatrix& indexG);
+// defined in ridge_cand.cpp
+Rcpp::List ridge_moments_probe_cpp(const Rcpp::NumericMatrix& Wd,
+                                   const Rcpp::IntegerMatrix& indexG,
+                                   const Rcpp::NumericMatrix& X,
+                                   const Rcpp::NumericVector& r,
+                                   const Rcpp::NumericMatrix& RZ,
+                                   const Rcpp::NumericMatrix& Z,
+                                   int nthreads);
+Rcpp::List ridge_step_apply_cpp(const Rcpp::NumericMatrix& Wd,
+                                const Rcpp::IntegerMatrix& indexG,
+                                const Rcpp::NumericMatrix& Xa,
+                                const Rcpp::NumericMatrix& R,
+                                const Rcpp::NumericVector& pen,
+                                int nthreads);
+Rcpp::List ridge_moments_multi_cpp(const Rcpp::NumericMatrix& Wd,
+                                   const Rcpp::IntegerMatrix& indexG,
+                                   const Rcpp::NumericMatrix& X,
+                                   const Rcpp::NumericMatrix& R,
+                                   int nthreads);
+Rcpp::List ridge_cand_multi_cpp(const Rcpp::NumericMatrix& M,
+                                const Rcpp::NumericMatrix& B,
+                                const Rcpp::LogicalVector& okm,
+                                const Rcpp::NumericMatrix& X,
+                                const Rcpp::IntegerVector& idx,
+                                const Rcpp::NumericVector& pen,
+                                int want_beta,
+                                int nthreads);
+Rcpp::List ridge_moments_cpp(const Rcpp::NumericMatrix& Wd,
+                             const Rcpp::IntegerMatrix& indexG,
+                             const Rcpp::NumericMatrix& X,
+                             const Rcpp::NumericVector& r,
+                             const Rcpp::NumericMatrix& S,
+                             int nthreads);
+Rcpp::List ridge_cand_cpp(const Rcpp::NumericMatrix& M,
+                          const Rcpp::NumericMatrix& b,
+                          const Rcpp::NumericMatrix& c,
+                          const Rcpp::NumericVector& wself,
+                          const Rcpp::LogicalVector& okm,
+                          const Rcpp::NumericMatrix& X,
+                          const Rcpp::IntegerVector& idx,
+                          const Rcpp::NumericVector& pen,
+                          int nthreads);
+// defined in sparse_step.cpp
+Rcpp::NumericMatrix sparse_step_update_cpp(const Rcpp::NumericMatrix& Base,
+                                           const Rcpp::NumericMatrix& val,
+                                           const Rcpp::IntegerMatrix& indexG,
+                                           const Rcpp::NumericMatrix& S,
+                                           double eta,
+                                           int nthreads);
+// defined in ridge_step.cpp
+Rcpp::List ridge_step_cpp(const Rcpp::NumericMatrix& Wd,
+                          const Rcpp::IntegerMatrix& indexG,
+                          const Rcpp::NumericMatrix& Xa,
+                          const Rcpp::NumericMatrix& Xi,
+                          const Rcpp::NumericVector& r,
+                          const Rcpp::NumericVector& pen,
+                          int nthreads);
+
 Rcpp::List compute_DS_DT_cpp(
     const Rcpp::NumericMatrix& coords,
     const Rcpp::NumericVector& Time,
@@ -260,6 +327,268 @@ extern "C" {
 
     rcpp_result_gen = Rcpp::wrap(
       local_var_cpp(Wd, indexG, X, nthreads)
+    );
+
+    return rcpp_result_gen;
+    END_RCPP
+  }
+
+  // ridge_ops_cpp
+  RcppExport SEXP _mgwrsar_ridge_ops_cpp(SEXP WdSEXP,
+                                         SEXP indexGSEXP,
+                                         SEXP XaSEXP,
+                                         SEXP penSEXP,
+                                         SEXP nthreadsSEXP) {
+    BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Wd(WdSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type indexG(indexGSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Xa(XaSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type pen(penSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+
+    rcpp_result_gen = Rcpp::wrap(
+      ridge_ops_cpp(Wd, indexG, Xa, pen, nthreads)
+    );
+
+    return rcpp_result_gen;
+    END_RCPP
+  }
+
+  // sparse_step_update_cpp
+  RcppExport SEXP _mgwrsar_sparse_step_update_cpp(SEXP BaseSEXP,
+                                                  SEXP valSEXP,
+                                                  SEXP indexGSEXP,
+                                                  SEXP SSEXP,
+                                                  SEXP etaSEXP,
+                                                  SEXP nthreadsSEXP) {
+    BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Base(BaseSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type val(valSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type indexG(indexGSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type S(SSEXP);
+    Rcpp::traits::input_parameter< double >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+
+    rcpp_result_gen = Rcpp::wrap(
+      sparse_step_update_cpp(Base, val, indexG, S, eta, nthreads)
+    );
+
+    return rcpp_result_gen;
+    END_RCPP
+  }
+
+  // ridge_step_cpp
+  RcppExport SEXP _mgwrsar_ridge_step_cpp(SEXP WdSEXP,
+                                          SEXP indexGSEXP,
+                                          SEXP XaSEXP,
+                                          SEXP XiSEXP,
+                                          SEXP rSEXP,
+                                          SEXP penSEXP,
+                                          SEXP nthreadsSEXP) {
+    BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Wd(WdSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type indexG(indexGSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Xa(XaSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Xi(XiSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type r(rSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type pen(penSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+
+    rcpp_result_gen = Rcpp::wrap(
+      ridge_step_cpp(Wd, indexG, Xa, Xi, r, pen, nthreads)
+    );
+
+    return rcpp_result_gen;
+    END_RCPP
+  }
+
+  // sparse_step_dense_cpp
+  RcppExport SEXP _mgwrsar_sparse_step_dense_cpp(SEXP valSEXP,
+                                                 SEXP indexGSEXP) {
+    BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type val(valSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type indexG(indexGSEXP);
+
+    rcpp_result_gen = Rcpp::wrap(
+      sparse_step_dense_cpp(val, indexG)
+    );
+
+    return rcpp_result_gen;
+    END_RCPP
+  }
+
+  // ridge_moments_probe_cpp
+  RcppExport SEXP _mgwrsar_ridge_moments_probe_cpp(SEXP WdSEXP,
+                                                   SEXP indexGSEXP,
+                                                   SEXP XSEXP,
+                                                   SEXP rSEXP,
+                                                   SEXP RZSEXP,
+                                                   SEXP ZSEXP,
+                                                   SEXP nthreadsSEXP) {
+    BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Wd(WdSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type indexG(indexGSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type r(rSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type RZ(RZSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Z(ZSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+
+    rcpp_result_gen = Rcpp::wrap(
+      ridge_moments_probe_cpp(Wd, indexG, X, r, RZ, Z, nthreads)
+    );
+
+    return rcpp_result_gen;
+    END_RCPP
+  }
+
+  // ridge_step_apply_cpp
+  RcppExport SEXP _mgwrsar_ridge_step_apply_cpp(SEXP WdSEXP,
+                                                SEXP indexGSEXP,
+                                                SEXP XaSEXP,
+                                                SEXP RSEXP,
+                                                SEXP penSEXP,
+                                                SEXP nthreadsSEXP) {
+    BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Wd(WdSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type indexG(indexGSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Xa(XaSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type R(RSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type pen(penSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+
+    rcpp_result_gen = Rcpp::wrap(
+      ridge_step_apply_cpp(Wd, indexG, Xa, R, pen, nthreads)
+    );
+
+    return rcpp_result_gen;
+    END_RCPP
+  }
+
+  // ridge_moments_multi_cpp
+  RcppExport SEXP _mgwrsar_ridge_moments_multi_cpp(SEXP WdSEXP,
+                                                   SEXP indexGSEXP,
+                                                   SEXP XSEXP,
+                                                   SEXP RSEXP,
+                                                   SEXP nthreadsSEXP) {
+    BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Wd(WdSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type indexG(indexGSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type R(RSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+
+    rcpp_result_gen = Rcpp::wrap(
+      ridge_moments_multi_cpp(Wd, indexG, X, R, nthreads)
+    );
+
+    return rcpp_result_gen;
+    END_RCPP
+  }
+
+  // ridge_cand_multi_cpp
+  RcppExport SEXP _mgwrsar_ridge_cand_multi_cpp(SEXP MSEXP,
+                                                SEXP BSEXP,
+                                                SEXP okmSEXP,
+                                                SEXP XSEXP,
+                                                SEXP idxSEXP,
+                                                SEXP penSEXP,
+                                                SEXP want_betaSEXP,
+                                                SEXP nthreadsSEXP) {
+    BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type M(MSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type B(BSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::LogicalVector& >::type okm(okmSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type idx(idxSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type pen(penSEXP);
+    Rcpp::traits::input_parameter< int >::type want_beta(want_betaSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+
+    rcpp_result_gen = Rcpp::wrap(
+      ridge_cand_multi_cpp(M, B, okm, X, idx, pen, want_beta, nthreads)
+    );
+
+    return rcpp_result_gen;
+    END_RCPP
+  }
+
+  // ridge_moments_cpp
+  RcppExport SEXP _mgwrsar_ridge_moments_cpp(SEXP WdSEXP,
+                                             SEXP indexGSEXP,
+                                             SEXP XSEXP,
+                                             SEXP rSEXP,
+                                             SEXP SSEXP,
+                                             SEXP nthreadsSEXP) {
+    BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Wd(WdSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type indexG(indexGSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type r(rSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type S(SSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+
+    rcpp_result_gen = Rcpp::wrap(
+      ridge_moments_cpp(Wd, indexG, X, r, S, nthreads)
+    );
+
+    return rcpp_result_gen;
+    END_RCPP
+  }
+
+  // ridge_cand_cpp
+  RcppExport SEXP _mgwrsar_ridge_cand_cpp(SEXP MSEXP,
+                                          SEXP bSEXP,
+                                          SEXP cSEXP,
+                                          SEXP wselfSEXP,
+                                          SEXP okmSEXP,
+                                          SEXP XSEXP,
+                                          SEXP idxSEXP,
+                                          SEXP penSEXP,
+                                          SEXP nthreadsSEXP) {
+    BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type M(MSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type b(bSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type c(cSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type wself(wselfSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::LogicalVector& >::type okm(okmSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type idx(idxSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type pen(penSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+
+    rcpp_result_gen = Rcpp::wrap(
+      ridge_cand_cpp(M, b, c, wself, okm, X, idx, pen, nthreads)
     );
 
     return rcpp_result_gen;

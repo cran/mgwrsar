@@ -41,7 +41,12 @@ Default is \code{NULL} (all coefficients are varying).}
 Default is "GWR".}
 
 \item{control}{A named list of extra control arguments passed to the \code{MGWRSAR} function
-(e.g., \code{adaptive}, \code{NN}, \code{Z}).}
+(e.g., \code{adaptive}, \code{NN}, \code{Z}). \code{control$criterion} sets the score to minimise:
+\code{"AICc"} (default), \code{"CV"} (RMSE of the leave-one-out residuals), \code{"CVtp"},
+\code{"AICctp"} or another numeric slot of the fitted model. With a subset of target points
+(\code{control$TP}), \code{"AICc"} uses the residuals of all observations and the trace of the
+smoother actually fitted, while \code{"CV"}, \code{"CVtp"} and \code{"AICctp"} are computed over
+the target points alone.}
 
 \item{lower.bound, upper.bound}{Numeric bounds for the spatial bandwidth
 search; mapped to `hs_range`.}

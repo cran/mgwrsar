@@ -30,7 +30,7 @@ A S4 class to represent the results of MGWRSAR, TDS-MGWR and related spatial mod
 
 \item{\code{isgcv}}{logical. Indicates if Leave-One-Out Cross-Validation (LOOCV) has been computed.}
 
-\item{\code{edf}}{numeric. The estimated effective degrees of freedom.}
+\item{\code{edf}}{numeric. The estimated effective degrees of freedom (the sample size minus \code{tS}).}
 
 \item{\code{edf_k}}{numeric. The estimated effective degrees of freedom of univariate models.}
 
@@ -68,9 +68,11 @@ A S4 class to represent the results of MGWRSAR, TDS-MGWR and related spatial mod
 
 \item{\code{se}}{numeric. Standard errors of constant coefficients.}
 
-\item{\code{tS}}{numeric. The trace of the Hat matrix (effective number of parameters).}
+\item{\code{tS}}{numeric. The trace of the Hat matrix (effective number of parameters). With a subset of target points,
+the trace of the smoother actually fitted: local fits at the target points and interpolation of the coefficients elsewhere.}
 
-\item{\code{Shat}}{matrix. The Hat matrix (or approximation).}
+\item{\code{Shat}}{matrix. The Hat matrix (or approximation). With a subset of target points, the rows of the other
+locations are those of the interpolated coefficients.}
 
 \item{\code{R_k}}{list. List of partial Hat matrices by covariate (for MGWR inference).}
 
@@ -82,13 +84,14 @@ A S4 class to represent the results of MGWRSAR, TDS-MGWR and related spatial mod
 
 \item{\code{RMSEtp}}{numeric. Root Mean Square Error computed on target points.}
 
-\item{\code{CV}}{numeric. Leave-One-Out Cross-Validation score.}
+\item{\code{CV}}{numeric. Leave-One-Out Cross-Validation score (RMSE of the leave-one-out residuals; over the target
+points when a subset of target points is used).}
 
 \item{\code{AIC}}{numeric. Akaike Information Criterion.}
 
 \item{\code{AICc}}{numeric. Corrected Akaike Information Criterion.}
 
-\item{\code{AICctp}}{numeric. Corrected AIC for target points.}
+\item{\code{AICctp}}{numeric. Corrected AIC restricted to the target points (their residuals and their part of the trace).}
 
 \item{\code{BIC}}{numeric. Bayesian Information Criterion.}
 
